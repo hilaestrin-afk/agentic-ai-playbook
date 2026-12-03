@@ -5,23 +5,31 @@ writes a short leadership narrative.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date
 
 from common import llm_client
 from .models import DigestNarrative
 from .metrics import WeekMetrics
 from .bottlenecks import PrBottleneck, ReviewerLoad
+from .narrative_check import check_narrative
+
+log = logging.getLogger(__name__)
 
 _SYSTEM = """\
 You are a Product Operations lead writing a weekly delivery digest for engineering leadership.
-Your job is to write a concise, factual narrative based on the metrics and data you are given.
+Your job is to write a concise, factual narrative based ONLY on the metrics and data you are given.
 
 Rules:
-- Use only the data provided. Do not invent numbers, issues, or PR titles.
-- Include specific PR or issue links when they appear in the data.
+- Use only the numbers provided. Do not compute new numbers, invent issues, or add PR titles not in the data.
+- Include specific PR links when they appear in the data.
 - Write in plain prose, not bullet points.
 - Be direct: flag real risks and decisions needed, not vague concerns.
-- Keep each field to 1-3 sentences."""
+- Keep each field to 1-3 sentences.
+- Throughput: use the pre-formatted "throughput" string exactly — do not restate it differently.
+- Describe ages in days or years exactly as given in the data; never round to decades.
+- Words like "strong" or "weak" must agree with the direction field in the throughput data.
+- For awaiting-review bottlenecks, use "days_since_last_activity", not "days_open", when describing how long a PR has been waiting."""
 
 
 def _stub() -> DigestNarrative:
@@ -31,6 +39,54 @@ def _stub() -> DigestNarrative:
         needs_decision="[dry-run] Stub: no blocking decisions identified.",
         one_line_summary="[dry-run] Weekly digest stub.",
     )
+
+
+def _build_payload(
+    metrics: WeekMetrics,
+    bottlenecks: list[PrBottleneck],
+    reviewer_loads: list[ReviewerLoad],
+    merged_prs: list[dict],
+    days: int,
+) -> dict:
+    trend = metrics.throughput_trend
+    direction = "above" if trend >= 1.0 else "below"
+    pct = abs(round((trend - 1.0) * 100))
+    weekly_avg_implied = round(metrics.prs_merged / trend, 1) if trend > 0 else 0.0
+
+    merged_summary = [
+        {"number": p["number"], "title": p["title"], "url": p["html_url"]}
+        for p in merged_prs[:20]
+    ]
+
+    return {
+        "window_days": days,
+        "report_date": date.today().isoformat(),
+        "metrics": {
+            "prs_merged": metrics.prs_merged,
+            "throughput": (
+                f"{metrics.prs_merged} PRs merged vs. 4-week weekly avg of "
+                f"{weekly_avg_implied} ({trend:.2f}× — {pct}% {direction} average)"
+            ),
+            "throughput_direction": direction,
+            "median_cycle_hours": metrics.median_cycle_hours,
+            "median_time_to_first_review_hours": metrics.median_time_to_first_review_hours,
+            "stale_open_prs": metrics.stale_prs,
+            "aging_open_bugs": metrics.aging_open_bugs,
+        },
+        "bottlenecks": [
+            {
+                "number": b["number"],
+                "title": b["title"],
+                "url": b["url"],
+                "days_open": b["days_open"],
+                "days_since_last_activity": b["days_since_last_activity"],
+                "reason": b["reason"],
+            }
+            for b in bottlenecks[:10]
+        ],
+        "overloaded_reviewers": reviewer_loads[:5],
+        "merged_prs": merged_summary,
+    }
 
 
 def write_narrative(
@@ -44,30 +100,44 @@ def write_narrative(
     if dry_run:
         return _stub()
 
-    merged_summary = [
-        {"number": p["number"], "title": p["title"], "url": p["html_url"]}
-        for p in merged_prs[:20]
-    ]
+    payload = _build_payload(metrics, bottlenecks, reviewer_loads, merged_prs, days)
 
-    payload = {
-        "window_days": days,
-        "report_date": date.today().isoformat(),
-        "metrics": {
-            "prs_merged": metrics.prs_merged,
-            "median_cycle_hours": metrics.median_cycle_hours,
-            "median_time_to_first_review_hours": metrics.median_time_to_first_review_hours,
-            "stale_open_prs": metrics.stale_prs,
-            "aging_open_bugs": metrics.aging_open_bugs,
-            "throughput_trend_vs_4w_avg": metrics.throughput_trend,
-        },
-        "bottlenecks": bottlenecks[:10],
-        "overloaded_reviewers": reviewer_loads[:5],
-        "merged_prs": merged_summary,
-    }
-
-    return llm_client.call_structured(
+    narrative = llm_client.call_structured(
         system=_SYSTEM,
         messages=[{"role": "user", "content": json.dumps(payload, indent=2)}],
         schema=DigestNarrative,
         max_tokens=1024,
     )
+
+    fields = [narrative.what_moved, narrative.at_risk, narrative.needs_decision, narrative.one_line_summary]
+    check = check_narrative(fields, payload)
+
+    if not check.passed:
+        log.warning(
+            "Narrative check failed — suspicious numbers not in payload: %s. Retrying…",
+            check.suspicious,
+        )
+        error_note = (
+            f"The previous response contained numbers not found in the input data: "
+            f"{check.suspicious}. Please rewrite using ONLY numbers from the payload."
+        )
+        narrative = llm_client.call_structured(
+            system=_SYSTEM,
+            messages=[
+                {"role": "user", "content": json.dumps(payload, indent=2)},
+                {"role": "assistant", "content": narrative.model_dump_json()},
+                {"role": "user", "content": error_note},
+            ],
+            schema=DigestNarrative,
+            max_tokens=1024,
+        )
+        fields = [narrative.what_moved, narrative.at_risk, narrative.needs_decision, narrative.one_line_summary]
+        check = check_narrative(fields, payload)
+        if not check.passed:
+            log.warning(
+                "Narrative check failed again after retry — marking needs_review. Suspicious: %s",
+                check.suspicious,
+            )
+            return narrative.model_copy(update={"needs_review": True})
+
+    return narrative

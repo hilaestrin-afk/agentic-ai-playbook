@@ -22,6 +22,7 @@ class PrBottleneck(TypedDict):
     title: str
     url: str
     days_open: int
+    days_since_last_activity: int  # separate from days_open; use this for "waiting" language
     reason: str  # "awaiting_review" | "long_discussion" | "stale"
 
 
@@ -55,6 +56,7 @@ def find_bottlenecks(
                 title=p["title"],
                 url=p["html_url"],
                 days_open=days_open,
+                days_since_last_activity=days_since_update,
                 reason="awaiting_review",
             ))
         elif p.get("comments", 0) >= long_discussion_comments:
@@ -63,6 +65,7 @@ def find_bottlenecks(
                 title=p["title"],
                 url=p["html_url"],
                 days_open=days_open,
+                days_since_last_activity=days_since_update,
                 reason="long_discussion",
             ))
         elif days_since_update >= stale_days:
@@ -71,6 +74,7 @@ def find_bottlenecks(
                 title=p["title"],
                 url=p["html_url"],
                 days_open=days_open,
+                days_since_last_activity=days_since_update,
                 reason="stale",
             ))
 

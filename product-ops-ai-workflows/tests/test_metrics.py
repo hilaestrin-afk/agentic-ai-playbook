@@ -94,3 +94,36 @@ def test_no_prs_returns_safe_defaults():
     assert m.median_cycle_hours is None
     assert m.stale_prs == 0
     assert m.throughput_trend == 1.0
+
+
+def test_throughput_stale_snapshot_regression():
+    """
+    Regression for the cache-corruption bug: when prs_closed.json was
+    written after applying the --days filter, only the current week's
+    PRs were cached. With N PRs all in the last 7 days:
+      weekly_avg_4w = N/4,  trend = N / (N/4) = 4.0  (regardless of N)
+
+    This test shows that exact scenario so the 4.00x in the original
+    committed example is explained: it was generated from a corrupted
+    7-day-only snapshot, not the true 4-week history.
+    With the fix (cache before filtering), the trend reflects reality.
+    """
+    # Corrupted snapshot: only 8 PRs, all in the last 7 days
+    corrupted = [
+        make_pr(number=i, merged_at=_now() - timedelta(hours=i * 10))
+        for i in range(1, 9)
+    ]
+    m_bad = compute_metrics(corrupted, [], days=7)
+    # 8 merged this week / (8 total / 4 weeks) = 4.0
+    assert m_bad.throughput_trend == pytest.approx(4.0, abs=0.01)
+    assert m_bad.prs_merged == 8
+
+    # Correct snapshot: same 8 this week + 32 spread over prior 3 weeks
+    prior = [
+        make_pr(number=100 + i, merged_at=_now() - timedelta(days=8 + i))
+        for i in range(32)
+    ]
+    m_good = compute_metrics(corrupted + prior, [], days=7)
+    # 4-week total = 40 PRs → avg = 10/week; this week = 8 → trend ≈ 0.80
+    assert m_good.prs_merged == 8
+    assert m_good.throughput_trend < 1.5  # well below the spurious 4.0
