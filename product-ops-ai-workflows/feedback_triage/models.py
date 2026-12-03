@@ -33,6 +33,13 @@ class Theme(BaseModel):
     label: str = Field(description="Short name for this cluster of issues.")
     issue_numbers: list[int]
     unique_users: int
-    representative_summary: str
+    theme_summary: str = Field(
+        default="",
+        description="LLM-written summary describing the common thread across all issues in this theme.",
+    )
+    top_issue_titles: list[str] = Field(
+        default_factory=list,
+        description="Up to 3 representative issue titles for reader sanity-checking.",
+    )
     score: float = Field(description="Priority score (frequency × severity × recency).")
     rationale: str = Field(default="", description="LLM-written rationale for this theme's priority.")

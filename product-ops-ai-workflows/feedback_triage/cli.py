@@ -7,7 +7,7 @@ from common.github_client import fetch_issues, snapshot_exists
 from .classifier import classify_batch
 from .clusterer import cluster
 from .scorer import score_themes
-from .reporter import add_rationale, write_reports
+from .reporter import generate_theme_summaries, add_rationale, write_reports
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,9 @@ def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max
 
     log.info("Scoring themes…")
     themes = score_themes(themes, classifications, issues)
+
+    log.info("Generating theme summaries (dry_run=%s)…", dry_run)
+    themes = generate_theme_summaries(themes, classifications, dry_run=dry_run)
 
     log.info("Adding rationale (dry_run=%s)…", dry_run)
     themes = add_rationale(themes, dry_run=dry_run)

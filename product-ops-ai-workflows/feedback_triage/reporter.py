@@ -1,6 +1,6 @@
 """
-LLM step: adds a short rationale to each scored theme.
-Then writes Markdown report + CSV.
+LLM steps: generate theme summaries, then add rationale for each theme.
+Writes Markdown report + CSV.
 """
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ import csv
 import json
 import logging
 from pathlib import Path
+from typing import Optional
+
+from pydantic import BaseModel
 
 from common import llm_client
 from common.config import PORTFOLIO_REPO_URL
@@ -15,10 +18,82 @@ from .models import IssueClassification, Theme
 
 log = logging.getLogger(__name__)
 
-_SYSTEM = """\
+# --- Theme summary generation ---
+
+_SUMMARY_SYSTEM = """\
+You are a Product Operations analyst summarising clusters of GitHub issues.
+For each theme provided you will receive a list of individual issue summaries.
+Write 1-2 sentences describing what the issues in that theme have in common —
+the shared user pain or goal — based on ALL the summaries listed, not just one.
+Do not name a single issue as representative of the group.
+Return JSON with key "summaries": a list of objects with keys "theme_id" and "theme_summary".
+"""
+
+
+class _ThemeSummaryItem(BaseModel):
+    theme_id: str
+    theme_summary: str
+
+
+class _ThemeSummaryList(BaseModel):
+    summaries: list[_ThemeSummaryItem]
+
+
+def generate_theme_summaries(
+    themes: list[Theme],
+    classifications: list[IssueClassification],
+    dry_run: bool = False,
+) -> list[Theme]:
+    if dry_run or not themes:
+        return [
+            t.model_copy(update={"theme_summary": "[dry-run] Stub theme summary."})
+            for t in themes
+        ]
+
+    cls_map: dict[int, IssueClassification] = {c.issue_number: c for c in classifications}
+
+    payload = []
+    for t in themes[:20]:
+        issue_summaries = [
+            cls_map[n].one_line_summary
+            for n in t.issue_numbers
+            if n in cls_map
+        ][:15]
+        payload.append({
+            "theme_id": t.theme_id,
+            "label": t.label,
+            "issue_count": len(t.issue_numbers),
+            "issue_summaries": issue_summaries,
+        })
+
+    try:
+        result = llm_client.call_structured(
+            system=_SUMMARY_SYSTEM,
+            messages=[{"role": "user", "content": json.dumps(payload, indent=2)}],
+            schema=_ThemeSummaryList,
+            max_tokens=2048,
+        )
+        summary_map = {s.theme_id: s.theme_summary for s in result.summaries}
+    except Exception as exc:
+        log.warning("Theme summary generation failed: %s", exc)
+        summary_map = {}
+
+    return [
+        t.model_copy(update={"theme_summary": summary_map.get(t.theme_id, t.theme_summary)})
+        for t in themes
+    ]
+
+
+# --- Rationale generation ---
+
+_RATIONALE_SYSTEM = """\
 You are a Product Operations lead writing a triage report for a product team.
 For each theme provided, write 1-2 sentences of rationale explaining WHY this theme is at this priority level.
-Reference frequency, severity, and recency as the basis. Do not invent data beyond what is given.
+
+Rules:
+- Reference only the counts provided for that theme (issue_count, unique_users, score).
+- Do not describe a single issue as representative of the entire group.
+- Do not invent numbers or claims beyond what is given.
 Return JSON: a list of objects with keys "theme_id" and "rationale".
 """
 
@@ -31,21 +106,20 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
         {
             "theme_id": t.theme_id,
             "label": t.label,
+            "theme_summary": t.theme_summary,
             "unique_users": t.unique_users,
-            "representative_summary": t.representative_summary,
             "score": t.score,
             "issue_count": len(t.issue_numbers),
         }
-        for t in themes[:20]  # top 20 only
+        for t in themes[:20]
     ]
 
     try:
         raw = llm_client.call(
-            system=_SYSTEM,
+            system=_RATIONALE_SYSTEM,
             messages=[{"role": "user", "content": json.dumps(payload, indent=2)}],
             max_tokens=2048,
         )
-        # Parse the returned JSON list
         rationale_map: dict[str, str] = {}
         parsed = json.loads(raw.strip().lstrip("```json").rstrip("```").strip())
         for item in parsed:
@@ -59,6 +133,8 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
         for t in themes
     ]
 
+
+# --- Report writing ---
 
 def write_reports(
     themes: list[Theme],
@@ -95,19 +171,24 @@ def write_reports(
         lines += [
             f"### {rank}. {theme.label}",
             f"**Score:** {theme.score:.3f} &nbsp;|&nbsp; **Issues:** {len(theme.issue_numbers)} &nbsp;|&nbsp; **Users:** {theme.unique_users}  ",
-            f"**Summary:** {theme.representative_summary}  ",
-            f"**Issues:** {issue_links}{more}  ",
+            f"**Theme summary:** {theme.theme_summary}  ",
         ]
+        if theme.top_issue_titles:
+            titles_md = "; ".join(f'"{t}"' for t in theme.top_issue_titles[:3])
+            lines.append(f"**Example issues:** {titles_md}  ")
+        lines.append(f"**Issues:** {issue_links}{more}  ")
         if theme.rationale:
             lines.append(f"**Why this priority:** {theme.rationale}\n")
         else:
             lines.append("")
 
     if needs_review:
-        lines += ["\n## Flagged for Human Review\n",
-                  "These items had low model confidence or ambiguous content:\n",
-                  "| # | Title | Reason |",
-                  "|---|-------|--------|"]
+        lines += [
+            "\n## Flagged for Human Review\n",
+            "These items had low model confidence or ambiguous content:\n",
+            "| # | Title | Reason |",
+            "|---|-------|--------|",
+        ]
         for c in needs_review[:30]:
             issue = issue_by_number.get(c.issue_number, {})
             url = issue.get("html_url", "#")
@@ -122,7 +203,7 @@ def write_reports(
     with csv_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=[
             "rank", "theme_id", "label", "issue_count", "unique_users",
-            "score", "representative_summary", "rationale", "issue_numbers",
+            "score", "theme_summary", "rationale", "issue_numbers",
         ])
         writer.writeheader()
         for rank, theme in enumerate(themes, 1):
@@ -133,7 +214,7 @@ def write_reports(
                 "issue_count": len(theme.issue_numbers),
                 "unique_users": theme.unique_users,
                 "score": theme.score,
-                "representative_summary": theme.representative_summary,
+                "theme_summary": theme.theme_summary,
                 "rationale": theme.rationale,
                 "issue_numbers": ";".join(str(n) for n in theme.issue_numbers),
             })

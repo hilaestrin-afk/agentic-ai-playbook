@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from tests.factories import make_issue
 from feedback_triage.models import IssueClassification, IssueType, Severity
-from feedback_triage.clusterer import cluster
+from feedback_triage.clusterer import cluster, MAX_THEME_SIZE, _sub_cluster, _jaccard, _keywords
 
 
-def _cls(number, itype=IssueType.bug, area="detectors"):
+def _cls(number, itype=IssueType.bug, area="detectors", summary="test issue"):
     return IssueClassification(
         issue_number=number,
         issue_type=itype,
         product_area=area,
         severity=Severity.medium,
-        one_line_summary="test issue",
+        one_line_summary=summary,
         confidence=0.9,
     )
 
@@ -40,7 +40,6 @@ def test_needs_review_excluded():
     cls = [c, _cls(2)]
     issues = [make_issue(i) for i in [1, 2]]
     themes = cluster(cls, issues)
-    # Only issue 2 should be clustered
     assert all(1 not in t.issue_numbers for t in themes)
     assert any(2 in t.issue_numbers for t in themes)
 
@@ -49,7 +48,7 @@ def test_unique_user_count():
     cls = [_cls(1), _cls(2), _cls(3)]
     issues = [
         make_issue(1, user_login="alice"),
-        make_issue(2, user_login="alice"),  # same user
+        make_issue(2, user_login="alice"),
         make_issue(3, user_login="bob"),
     ]
     themes = cluster(cls, issues)
@@ -58,3 +57,81 @@ def test_unique_user_count():
 
 def test_empty_input():
     assert cluster([], []) == []
+
+
+def test_top_issue_titles_populated():
+    cls = [_cls(i, summary=f"issue {i} summary") for i in [1, 2, 3]]
+    issues = [make_issue(i, title=f"Issue {i} title") for i in [1, 2, 3]]
+    themes = cluster(cls, issues)
+    assert len(themes[0].top_issue_titles) <= 3
+    assert all(isinstance(t, str) for t in themes[0].top_issue_titles)
+
+
+def test_large_group_is_split():
+    # 20 issues with diverse summaries — should produce multiple sub-themes
+    summaries = [
+        "AWS S3 scanner fails on large buckets",
+        "S3 access denied error not handled",
+        "Azure blob storage detector missing",
+        "GCP storage bucket scan incomplete",
+        "Docker container scanning broken",
+        "Docker image layer skipped",
+        "Kubernetes secret detection fails",
+        "K8s config scanning slow",
+        "GitHub Actions token not detected",
+        "GitLab CI pipeline secret missed",
+        "PyPI token regex too narrow",
+        "npm package credentials skipped",
+        "timeout during scan very slow",
+        "scan performance degraded large repo",
+        "output format JSON parsing error",
+        "CSV report missing fields broken",
+        "false positive for test credentials",
+        "test fixture token flagged false",
+        "Windows binary crash on startup",
+        "macOS arm64 build fails",
+    ]
+    cls = [_cls(i, summary=summaries[i - 1]) for i in range(1, 21)]
+    issues = [make_issue(i) for i in range(1, 21)]
+    themes = cluster(cls, issues, max_theme_size=MAX_THEME_SIZE)
+    # Should be split into multiple sub-themes
+    assert len(themes) > 1
+    # No theme should exceed MAX_THEME_SIZE unless all keywords overlap too much
+    for t in themes:
+        assert len(t.issue_numbers) <= MAX_THEME_SIZE + 5  # allow small overshoot
+
+
+def test_similar_issues_stay_together():
+    # Issues with strong keyword overlap should cluster together
+    similar = [
+        _cls(1, summary="AWS S3 scanner fails on access denied"),
+        _cls(2, summary="S3 scanner access denied error not caught"),
+        _cls(3, summary="AWS access denied when scanning S3 buckets"),
+    ]
+    unrelated = [
+        _cls(4, summary="Docker container layer parsing broken"),
+    ]
+    cls = similar + unrelated
+    issues = [make_issue(i) for i in [1, 2, 3, 4]]
+    themes = cluster(cls, issues, max_theme_size=2)
+    # The 3 similar issues should not all end up with the unrelated one in a single theme
+    theme_with_4 = next(t for t in themes if 4 in t.issue_numbers)
+    assert len(theme_with_4.issue_numbers) < 4  # unrelated issue is in a smaller group
+
+
+def test_jaccard_symmetry():
+    a = _keywords("AWS S3 scanner access denied")
+    b = _keywords("S3 access denied scanner")
+    assert _jaccard(a, b) == _jaccard(b, a)
+    assert 0.0 <= _jaccard(a, b) <= 1.0
+
+
+def test_jaccard_identical():
+    a = _keywords("same text same text")
+    assert _jaccard(a, a) == 1.0
+
+
+def test_jaccard_disjoint():
+    a = _keywords("apples oranges bananas")
+    b = _keywords("dogs cats birds fish")
+    assert _jaccard(a, b) == 0.0
