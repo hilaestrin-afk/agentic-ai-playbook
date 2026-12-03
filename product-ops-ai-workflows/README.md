@@ -67,3 +67,52 @@ data/             Committed snapshot of real GitHub data
 tests/            pytest suite (deterministic logic + e2e offline/dry-run)
 .github/          CI workflow + weekly digest automation
 ```
+
+---
+
+## How I'd roll this out in an R&D org
+
+### Data sources
+
+GitHub Issues and PRs work here because the data is public. In a real org I'd swap in:
+
+- **Delivery metrics:** Jira/Linear for issue tracking, CI/CD webhooks for build and deploy events, feature-flag systems (LaunchDarkly, Statsig) for rollout state. DORA metrics (lead time, deployment frequency, change failure rate, MTTR) are the natural next step once CI/CD data is wired in.
+- **Release notes:** same PR data, but from a private GitHub/GitLab org with a service account token.
+- **Feedback triage:** Jira or Linear for internal bug reports; Intercom, Zendesk, or Pendo for customer-facing feedback. Combining both surfaces the internal/external gap.
+
+### Delivery
+
+Files committed to a repo are fine for a demo. In production:
+
+- Digest → Slack message in `#eng-leadership` with a "read in Notion" link, or directly in email via SendGrid.
+- Release notes → auto-opened draft PR in the docs repo, assigned to the PM for review and merge.
+- Triage report → posted to a Confluence page or Notion database on a weekly schedule; CSV imported to Jira as a sprint-planning input.
+
+### Rollout plan
+
+1. **Pilot with one team** (4–6 weeks). Pick a team with a willing lead. Run the tools on their real data, review output together weekly, adjust prompts and thresholds until the output is useful without editing.
+2. **Define success metrics before expanding:**
+   - Time engineering leads spend on status reporting (target: cut by ≥50%).
+   - Triage turnaround: days from issue filed to theme-scored and triaged (target: same week).
+   - Release notes edit rate: % of generated notes published without manual rewrites (target: ≥70% within 2 months).
+3. **Feedback loop:** monthly 15-minute review with the pilot team. Treat the prompt, the filter rules, and the scoring weights as config — version-controlled, not hardcoded, so non-engineers can tune them.
+4. **Expand team by team**, not all at once. Each team has different label conventions and triage habits; onboarding one at a time keeps regressions small.
+
+### Risks and controls
+
+| Risk | Control |
+|------|---------|
+| Customer ticket content sent to an external LLM | Data classification review before connecting any customer-facing source. PII scrubbing or on-prem/VPC deployment if required by policy. |
+| LLM writes incorrect release notes that go public | Human approval gate: output is a draft PR, not a publish. The `needs_review` flag marks anything the number-check failed. |
+| Prompt drift degrades output quality silently | Spot-check a sample of classified issues each sprint. Alert if `needs_review` rate exceeds a threshold (e.g., >15%). |
+| Cost overrun | Token usage and estimated cost are logged per call. Set a budget alert at $X/month in the LLM provider console. Batch classification (Task 7) reduces call volume by ~10–20×. |
+| Model is wrong and nobody catches it | The deterministic/LLM boundary limits blast radius: counts and dates are always correct. LLM errors show up in prose and classifications, which go through human review before action. |
+
+### Ownership
+
+| What | Owner |
+|------|-------|
+| Tool infrastructure, CI, snapshot refresh | Platform / Eng Ops |
+| Prompt text and filter rules | Product Ops lead (non-engineer editable) |
+| Scoring thresholds | PM + Eng lead together, reviewed quarterly |
+| Human review of `needs_review` items | On-call PM rotation |
