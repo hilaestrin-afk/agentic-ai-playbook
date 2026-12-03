@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 OUT_DIR = Path(__file__).parent / "examples"
 
 
-def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max_issues: int = 200) -> None:
+def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max_issues: int = 200, batch_size: int = 1) -> None:
     if not refresh and not offline and snapshot_exists():
         log.info("Snapshot found — using cached data (pass --refresh to fetch live)")
         offline = True
@@ -22,8 +22,8 @@ def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max
     issues = fetch_issues(offline=offline, state="open", max_items=max_issues)
     log.info("%d issues fetched", len(issues))
 
-    log.info("Classifying issues (dry_run=%s)…", dry_run)
-    classifications = classify_batch(issues, dry_run=dry_run)
+    log.info("Classifying issues (dry_run=%s, batch_size=%d)…", dry_run, batch_size)
+    classifications = classify_batch(issues, dry_run=dry_run, batch_size=batch_size)
 
     needs_review_count = sum(1 for c in classifications if c.needs_review)
     log.info("Classified: %d total, %d flagged for review", len(classifications), needs_review_count)

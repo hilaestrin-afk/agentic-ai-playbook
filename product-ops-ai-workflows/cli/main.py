@@ -37,7 +37,11 @@ def release_notes_cmd(from_ref: str, to_ref: str, dry_run: bool, offline: bool, 
 @click.option("--offline", is_flag=True)
 @click.option("--refresh", is_flag=True, help="Force live API fetch even if snapshot exists.")
 @click.option("--max-issues", default=200, show_default=True)
-def triage_cmd(dry_run: bool, offline: bool, refresh: bool, max_issues: int) -> None:
+@click.option(
+    "--batch-size", default=1, show_default=True,
+    help="Issues per classification call. 1=per-issue; 10–20=batch (~10-20× fewer calls).",
+)
+def triage_cmd(dry_run: bool, offline: bool, refresh: bool, max_issues: int, batch_size: int) -> None:
     """Classify and prioritise open feedback and issues."""
     from feedback_triage.cli import run
-    run(dry_run=dry_run, offline=offline, refresh=refresh, max_issues=max_issues)
+    run(dry_run=dry_run, offline=offline, refresh=refresh, max_issues=max_issues, batch_size=batch_size)
