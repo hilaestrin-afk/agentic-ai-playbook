@@ -34,12 +34,13 @@ jobs:
           MODEL: "claude-sonnet-4-6"
 
       - name: Commit digest output
+        working-directory: ${{ github.workspace }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          mkdir -p digests
-          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.md digests/ 2>/dev/null || true
-          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.html digests/ 2>/dev/null || true
-          git add digests/
+          mkdir -p product-ops-ai-workflows/digests
+          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.md product-ops-ai-workflows/digests/ 2>/dev/null || true
+          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.html product-ops-ai-workflows/digests/ 2>/dev/null || true
+          git add product-ops-ai-workflows/digests/
           git diff --cached --quiet || git commit -m "chore: weekly delivery digest $(date +%Y-%m-%d)"
           git push
