@@ -1,0 +1,45 @@
+name: Weekly Delivery Digest
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"  # Every Monday at 08:00 UTC
+  workflow_dispatch:      # Manual trigger
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: product-ops-ai-workflows
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Run weekly digest
+        run: ops digest --days 7
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: "trufflesecurity/trufflehog"
+          MODEL: "claude-sonnet-4-6"
+
+      - name: Commit digest output
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p digests
+          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.md digests/ 2>/dev/null || true
+          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.html digests/ 2>/dev/null || true
+          git add digests/
+          git diff --cached --quiet || git commit -m "chore: weekly delivery digest $(date +%Y-%m-%d)"
+          git push

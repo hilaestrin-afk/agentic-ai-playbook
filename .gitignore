@@ -1,0 +1,23 @@
+# Environment — never commit secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# pyenv
+.python-version
+
+# pytest
+.pytest_cache/
+htmlcov/
+.coverage
+
+# macOS
+.DS_Store

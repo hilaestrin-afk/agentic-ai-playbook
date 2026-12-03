@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Delivery Digest — 2026-12-03 (trufflesecurity/trufflehog)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  .meta { color: #666; font-size: 0.85rem; margin-bottom: 2rem; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+  canvas { border: 1px solid #e5e7eb; border-radius: 6px; }
+  .narrative { background: #f9fafb; border-left: 4px solid #6366f1; padding: 1rem 1.25rem; margin: 2rem 0; border-radius: 4px; }
+  .narrative h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+  .narrative p { margin: 0.4rem 0; font-size: 0.9rem; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 1.5rem; }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid #e5e7eb; }
+  th { background: #f3f4f6; }
+  a { color: #4f46e5; }
+</style>
+</head>
+<body>
+<h1>Weekly Delivery Digest — trufflesecurity/trufflehog</h1>
+<div class="meta">Generated 2026-12-03 &middot; 7-day window &middot; Data: trufflesecurity/trufflehog (public GitHub)</div>
+
+<div class="narrative">
+  <h2>Summary</h2>
+  <p><strong>What moved:</strong> Eight PRs merged this week, up 4 above the 4-week average, covering reliability and detection improvements: overseer updated to v1.2.9 to handle binary-move failures (https://github.com/trufflesecurity/trufflehog/pull/5636), S3 scanning hardened with access-denial skipping and region/failure reporting (https://github.com/trufflesecurity/trufflehog/pull/5628, https://github.com/trufflesecurity/trufflehog/pull/5617), and new detectors added for GitBook tokens (https://github.com/trufflesecurity/trufflehog/pull/5555) and Okta password keywords (https://github.com/trufflesecurity/trufflehog/pull/5600). The Base64 decoder substring scan was also accelerated (https://github.com/trufflesecurity/trufflehog/pull/5511) and file handler resource leaks addressed (https://github.com/trufflesecurity/trufflehog/pull/5627).</p>
+  <p><strong>At risk:</strong> 167 stale open PRs represent a significant accumulation of unresolved work, with the oldest—'Add pymysql secret detector' (https://github.com/trufflesecurity/trufflehog/pull/1129) and 'Feat: adds a new decoder for compressed data' (https://github.com/trufflesecurity/trufflehog/pull/1488)—open for over 1,200 days. 'Docker Image Identification in Tar Files' (https://github.com/trufflesecurity/trufflehog/pull/1643) has been awaiting review from bill-rich for 1,202 days and is at risk of never landing without direct intervention. The 101 aging open bugs compound this backlog risk.</p>
+  <p><strong>Needs decision:</strong> Reviewer shahzadhaider1 is assigned to 4 open PRs simultaneously, and camgunz and rosecodym each hold 2; with median time-to-first-review data unavailable, leadership should decide whether to redistribute or cap review loads to avoid throughput stalls. The decade-old stale PRs (10 bottlenecks shown, some open nearly 4 years) need a formal triage decision: close, champion, or archive, as they are consuming queue space and obscuring real work.</p>
+</div>
+
+<div class="charts">
+  <div>
+    <canvas id="throughputChart" width="380" height="240"></canvas>
+  </div>
+  <div>
+    <canvas id="cycleChart" width="380" height="240"></canvas>
+  </div>
+  <div style="grid-column: 1 / -1;">
+    <canvas id="bottleneckChart" width="780" height="200"></canvas>
+  </div>
+</div>
+
+<table>
+  <thead><tr><th>#</th><th>Bottleneck</th><th>Days open</th><th>Reason</th></tr></thead>
+  <tbody><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/1129">#1129</a></td><td>Add pymysql secret detector</td><td>1375</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/1488">#1488</a></td><td>Feat: adds a new decoder for compressed data.</td><td>1239</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/1643">#1643</a></td><td>Docker Image Identification in Tar Files</td><td>1202</td><td>awaiting_review</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2276">#2276</a></td><td>[feat] - cache duplicate creds during detection</td><td>1060</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2302">#2302</a></td><td>Draft: fix for iad format when DN is in uri, I think...</td><td>1055</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2633">#2633</a></td><td>trap and set an output exit code for use by the caller</td><td>980</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2656">#2656</a></td><td>[bug] - Fix race condition</td><td>974</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2805">#2805</a></td><td>[feat] - Optimize HTTP Client for Detectors</td><td>939</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/2979">#2979</a></td><td>fix: Github CI example fails with single quote</td><td>899</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3081">#3081</a></td><td>[refactor] - Optimize memory usage for small chunks in `readInChunks`</td><td>867</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3164">#3164</a></td><td>[refactor] - return privatekey verification errors</td><td>852</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3157">#3157</a></td><td>[chore] - modify sane client</td><td>852</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3195">#3195</a></td><td>[analyze] Add environment variable support to text inputs</td><td>847</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3347">#3347</a></td><td>[bug]- Ensure PrivateKey Verification Goroutines Respect Context Cancellation to</td><td>795</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3403">#3403</a></td><td>[fix] - Propagate Async File Handling Errors</td><td>781</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3645">#3645</a></td><td>[feat] - Add x509 cert info to privatekey detector ExtraData</td><td>742</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/3762">#3762</a></td><td>[refactor] - base64 decoder</td><td>722</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/4219">#4219</a></td><td>Refine Dockerhub Detector for Improved Accuracy & Coverage</td><td>539</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/4224">#4224</a></td><td>Optimizes private key normalization</td><td>537</td><td>stale</td></tr><tr><td><a href="https://github.com/trufflesecurity/trufflehog/pull/4243">#4243</a></td><td>Add OpenVSX detector</td><td>533</td><td>awaiting_review</td></tr></tbody>
+</table>
+
+<script>
+const metrics = {"prs_merged": 8, "median_cycle_hours": 21.45111111111111, "throughput_trend": 4.0, "stale_prs": 167, "aging_open_bugs": 101};
+const bottlenecks = [{"number": 1129, "title": "Add pymysql secret detector", "url": "https://github.com/trufflesecurity/trufflehog/pull/1129", "days_open": 1375, "reason": "stale"}, {"number": 1488, "title": "Feat: adds a new decoder for compressed data.", "url": "https://github.com/trufflesecurity/trufflehog/pull/1488", "days_open": 1239, "reason": "stale"}, {"number": 1643, "title": "Docker Image Identification in Tar Files", "url": "https://github.com/trufflesecurity/trufflehog/pull/1643", "days_open": 1202, "reason": "awaiting_review"}, {"number": 2276, "title": "[feat] - cache duplicate creds during detection", "url": "https://github.com/trufflesecurity/trufflehog/pull/2276", "days_open": 1060, "reason": "stale"}, {"number": 2302, "title": "Draft: fix for iad format when DN is in uri, I think...", "url": "https://github.com/trufflesecurity/trufflehog/pull/2302", "days_open": 1055, "reason": "stale"}, {"number": 2633, "title": "trap and set an output exit code for use by the caller", "url": "https://github.com/trufflesecurity/trufflehog/pull/2633", "days_open": 980, "reason": "stale"}, {"number": 2656, "title": "[bug] - Fix race condition", "url": "https://github.com/trufflesecurity/trufflehog/pull/2656", "days_open": 974, "reason": "stale"}, {"number": 2805, "title": "[feat] - Optimize HTTP Client for Detectors", "url": "https://github.com/trufflesecurity/trufflehog/pull/2805", "days_open": 939, "reason": "stale"}, {"number": 2979, "title": "fix: Github CI example fails with single quote", "url": "https://github.com/trufflesecurity/trufflehog/pull/2979", "days_open": 899, "reason": "stale"}, {"number": 3081, "title": "[refactor] - Optimize memory usage for small chunks in `readInChunks`", "url": "https://github.com/trufflesecurity/trufflehog/pull/3081", "days_open": 867, "reason": "stale"}, {"number": 3164, "title": "[refactor] - return privatekey verification errors", "url": "https://github.com/trufflesecurity/trufflehog/pull/3164", "days_open": 852, "reason": "stale"}, {"number": 3157, "title": "[chore] - modify sane client", "url": "https://github.com/trufflesecurity/trufflehog/pull/3157", "days_open": 852, "reason": "stale"}, {"number": 3195, "title": "[analyze] Add environment variable support to text inputs", "url": "https://github.com/trufflesecurity/trufflehog/pull/3195", "days_open": 847, "reason": "stale"}, {"number": 3347, "title": "[bug]- Ensure PrivateKey Verification Goroutines Respect Context Cancellation to Prevent Detector Hanging", "url": "https://github.com/trufflesecurity/trufflehog/pull/3347", "days_open": 795, "reason": "stale"}, {"number": 3403, "title": "[fix] - Propagate Async File Handling Errors", "url": "https://github.com/trufflesecurity/trufflehog/pull/3403", "days_open": 781, "reason": "stale"}, {"number": 3645, "title": "[feat] - Add x509 cert info to privatekey detector ExtraData", "url": "https://github.com/trufflesecurity/trufflehog/pull/3645", "days_open": 742, "reason": "stale"}, {"number": 3762, "title": "[refactor] - base64 decoder", "url": "https://github.com/trufflesecurity/trufflehog/pull/3762", "days_open": 722, "reason": "stale"}, {"number": 4219, "title": "Refine Dockerhub Detector for Improved Accuracy & Coverage", "url": "https://github.com/trufflesecurity/trufflehog/pull/4219", "days_open": 539, "reason": "stale"}, {"number": 4224, "title": "Optimizes private key normalization", "url": "https://github.com/trufflesecurity/trufflehog/pull/4224", "days_open": 537, "reason": "stale"}, {"number": 4243, "title": "Add OpenVSX detector", "url": "https://github.com/trufflesecurity/trufflehog/pull/4243", "days_open": 533, "reason": "awaiting_review"}];
+
+// Chart 1: Throughput bar (this week vs 4-week avg)
+(function() {
+  const c = document.getElementById('throughputChart');
+  const ctx = c.getContext('2d');
+  const trend = metrics.throughput_trend;
+  const thisWeek = metrics.prs_merged;
+  const avg = trend > 0 ? Math.round(thisWeek / trend) : thisWeek;
+  const bars = [['4-wk avg', avg, '#a5b4fc'], ['This week', thisWeek, '#6366f1']];
+  const max = Math.max(...bars.map(b => b[1])) * 1.3 || 10;
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.font = '12px system-ui';
+  ctx.fillStyle = '#374151';
+  ctx.fillText('PRs Merged — This Week vs 4-Week Avg', 10, 20);
+  bars.forEach(([label, val, color], i) => {
+    const x = 60 + i * 160;
+    const barH = Math.round((val / max) * 150);
+    const y = 190 - barH;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 100, barH);
+    ctx.fillStyle = '#374151';
+    ctx.fillText(label, x + 10, 210);
+    ctx.fillText(String(val), x + 40, y - 5);
+  });
+})();
+
+// Chart 2: Cycle time gauge
+(function() {
+  const c = document.getElementById('cycleChart');
+  const ctx = c.getContext('2d');
+  const hours = metrics.median_cycle_hours;
+  ctx.font = '12px system-ui';
+  ctx.fillStyle = '#374151';
+  ctx.fillText('Median PR Cycle Time (hours)', 10, 20);
+  if (hours == null) {
+    ctx.fillText('No data', 150, 130);
+    return;
+  }
+  const cx = 190, cy = 140, r = 80;
+  const pct = Math.min(hours / 168, 1);
+  const color = hours < 24 ? '#22c55e' : hours < 72 ? '#f59e0b' : '#ef4444';
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 2 * Math.PI); ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 16; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI + pct * Math.PI); ctx.strokeStyle = color; ctx.lineWidth = 16; ctx.stroke();
+  ctx.font = 'bold 22px system-ui'; ctx.fillStyle = color; ctx.textAlign = 'center';
+  ctx.fillText(hours.toFixed(1) + 'h', cx, cy + 10);
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#6b7280';
+  ctx.fillText('median cycle time', cx, cy + 28);
+  ctx.textAlign = 'left';
+})();
+
+// Chart 3: Bottleneck reasons bar
+(function() {
+  const c = document.getElementById('bottleneckChart');
+  const ctx = c.getContext('2d');
+  ctx.font = '12px system-ui'; ctx.fillStyle = '#374151';
+  ctx.fillText('Open PR Bottlenecks by Type', 10, 20);
+  const counts = {};
+  bottlenecks.forEach(b => { counts[b.reason] = (counts[b.reason] || 0) + 1; });
+  const entries = Object.entries(counts);
+  const colors = { awaiting_review: '#6366f1', long_discussion: '#f59e0b', stale: '#94a3b8' };
+  const max = Math.max(...entries.map(e => e[1]), 1) * 1.3;
+  entries.forEach(([reason, count], i) => {
+    const x = 50 + i * 180;
+    const barH = Math.round((count / max) * 130);
+    const y = 175 - barH;
+    ctx.fillStyle = colors[reason] || '#94a3b8';
+    ctx.fillRect(x, y, 120, barH);
+    ctx.fillStyle = '#374151';
+    ctx.fillText(reason.replace('_', ' '), x, 195);
+    ctx.fillText(String(count), x + 50, y - 5);
+  });
+  if (!entries.length) { ctx.fillText('No bottlenecks detected', 300, 100); }
+})();
+</script>
+</body>
+</html>

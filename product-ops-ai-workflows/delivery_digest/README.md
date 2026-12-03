@@ -1,0 +1,82 @@
+# Weekly Delivery Digest
+
+**Personal portfolio project.** Not from a past employer.  
+**Data source:** [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) (public GitHub).
+
+---
+
+## 1. Problem
+
+**Who does this today:** Engineering managers pull status from standups, Slack threads, and Jira queries. It takes 30–60 minutes every week to assemble enough signal to write a meaningful update for leadership, and the result is inconsistent — different EMs report differently, and leadership can't compare across teams.
+
+**What this replaces:** Manual weekly status collection and narrative writing.
+
+---
+
+## 2. How it works
+
+```
+GitHub API (PRs + Issues)
+        │
+        ▼
+[ metrics.py ]  ← deterministic
+  PRs merged, cycle time, throughput trend,
+  stale PRs, aging bugs
+        │
+[ bottlenecks.py ]  ← deterministic
+  Awaiting review, long discussions,
+  overloaded reviewers
+        │
+        ├──────────────────────────────────┐
+        ▼                                  ▼
+[ narrative.py ]  ← LLM only        [ charts.py ]  ← no LLM
+  Writes leadership prose               HTML charts
+  (what moved / at risk /
+   needs decision)
+        │
+        ▼
+  digest_YYYY-MM-DD.md
+  digest_YYYY-MM-DD.html
+```
+
+The LLM receives only pre-computed numbers and a list of PR titles/links. It cannot see raw code or invent metrics.
+
+---
+
+## 3. Real sample output
+
+See [`examples/`](examples/) — generated from real trufflehog GitHub data.
+
+---
+
+## 4. Where the LLM can be wrong, and how the tool handles it
+
+| Risk | Mitigation |
+|------|-----------|
+| Hallucinated PR titles or numbers | LLM only receives the actual PR list; Markdown links point to real PRs |
+| Wrong assessment of "at risk" | Narrative is LLM opinion, clearly labeled; raw metrics table is always present for verification |
+| Stale data | Digest header shows the generation date and data window |
+
+---
+
+## 5. How I'd roll this out to a team
+
+**Pilot:** One engineering team, one sprint. Run it in parallel with the existing manual digest for 2 weeks.
+
+**Success metric:** EM spends < 5 minutes reviewing and editing the digest instead of writing from scratch. Leadership finds the narrative at least as useful as the manual version.
+
+**Feedback loop:** EMs annotate what the narrative got wrong. Those annotations become prompt improvements or additional deterministic guardrails.
+
+**When NOT to add this process:** Teams smaller than 3 engineers, or teams where leadership is already in the daily Slack channels — the overhead of a weekly digest adds no value.
+
+---
+
+## 6. Time saved (estimate)
+
+| Activity | Before | After | Saved |
+|----------|--------|-------|-------|
+| Pulling metrics from Jira/GitHub | ~20 min/week | ~0 (automated) | 20 min |
+| Writing the narrative | ~20 min/week | ~5 min review/edit | 15 min |
+| **Total** | **~40 min/week** | **~5 min/week** | **~35 min/week** |
+
+_Assumption: one EM, one team. Does not account for setup time (~2 hours one-time) or occasional prompt tuning. Actual savings vary with team size and reporting cadence._

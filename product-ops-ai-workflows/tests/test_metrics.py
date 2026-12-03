@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tests.factories import make_pr, make_issue
+from delivery_digest.metrics import compute_metrics
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def test_prs_merged_count():
+    prs = [
+        make_pr(number=i, merged_at=_now() - timedelta(hours=i * 2))
+        for i in range(1, 6)
+    ]
+    m = compute_metrics(prs, [], days=7)
+    assert m.prs_merged == 5
+
+
+def test_prs_merged_excludes_old():
+    old = make_pr(number=99, merged_at=_now() - timedelta(days=10))
+    recent = make_pr(number=1, merged_at=_now() - timedelta(hours=1))
+    m = compute_metrics([old, recent], [], days=7)
+    assert m.prs_merged == 1
+
+
+def test_prs_merged_excludes_unmerged():
+    unmerged = make_pr(number=1, merged=False, merged_at=None, state="open")
+    unmerged["merged_at"] = None
+    m = compute_metrics([unmerged], [], days=7)
+    assert m.prs_merged == 0
+
+
+def test_median_cycle_time():
+    prs = [
+        make_pr(
+            number=i,
+            created_at=_now() - timedelta(hours=10),
+            merged_at=_now() - timedelta(hours=10 - h),
+        )
+        for i, h in enumerate([2, 4, 6], start=1)
+    ]
+    m = compute_metrics(prs, [], days=7)
+    assert m.median_cycle_hours == pytest.approx(4.0, abs=0.1)
+
+
+def test_stale_prs():
+    stale = make_pr(number=1, state="open", updated_at=_now() - timedelta(days=10))
+    stale["state"] = "open"
+    stale["merged_at"] = None
+    fresh = make_pr(number=2, state="open", updated_at=_now())
+    fresh["state"] = "open"
+    fresh["merged_at"] = None
+    m = compute_metrics([stale, fresh], [], days=7)
+    assert m.stale_prs == 1
+
+
+def test_aging_open_bugs():
+    bug = make_issue(number=1, labels=["bug"], created_at=_now() - timedelta(days=20))
+    fresh_bug = make_issue(number=2, labels=["bug"], created_at=_now() - timedelta(days=5))
+    not_bug = make_issue(number=3, labels=["enhancement"], created_at=_now() - timedelta(days=20))
+    m = compute_metrics([], [bug, fresh_bug, not_bug], days=7)
+    assert m.aging_open_bugs == 1
+
+
+def test_throughput_trend_above_average():
+    # 8 PRs merged in last week, only 4/week over last 4 weeks → trend ≈ 2.0
+    old_prs = [
+        make_pr(number=i, merged_at=_now() - timedelta(days=i * 5))
+        for i in range(1, 9)  # 8 spread over ~40 days → 2/week avg... let's be precise
+    ]
+    # 4 PRs/week × 4 weeks = 16 merged in 4 weeks
+    four_week_prs = [
+        make_pr(number=100 + i, merged_at=_now() - timedelta(days=i))
+        for i in range(1, 17)
+    ]
+    # 8 merged this week
+    this_week_prs = [
+        make_pr(number=200 + i, merged_at=_now() - timedelta(hours=i))
+        for i in range(1, 9)
+    ]
+    m = compute_metrics(four_week_prs + this_week_prs, [], days=7)
+    # 4-week avg = (16 + 8) / 4 = 6, this week = 8 → trend ≈ 1.33
+    assert m.throughput_trend > 1.0
+
+
+def test_no_prs_returns_safe_defaults():
+    m = compute_metrics([], [], days=7)
+    assert m.prs_merged == 0
+    assert m.median_cycle_hours is None
+    assert m.stale_prs == 0
+    assert m.throughput_trend == 1.0
