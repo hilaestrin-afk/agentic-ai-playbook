@@ -20,10 +20,14 @@ def run(days: int = 7, dry_run: bool = False, offline: bool = False, refresh: bo
     if not refresh and not offline and snapshot_exists():
         log.info("Snapshot found — using cached data (pass --refresh to fetch live)")
         offline = True
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    now = datetime.now(timezone.utc)
+    report_since = now - timedelta(days=days)
+    history_since = now - timedelta(days=max(days, 28))
 
     log.info("Fetching PR data (days=%d, offline=%s)…", days, offline)
-    prs_closed = fetch_pull_requests(offline=offline, state="closed", since=since, max_items=500)
+    prs_closed = fetch_pull_requests(
+        offline=offline, state="closed", since=history_since, max_items=500
+    )
     prs_open = fetch_pull_requests(offline=offline, state="open", max_items=200)
     all_prs = prs_closed + prs_open
 
@@ -46,7 +50,7 @@ def run(days: int = 7, dry_run: bool = False, offline: bool = False, refresh: bo
     merged_this_week = [
         p for p in prs_closed
         if p.get("merged_at") and
-        datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")) >= since
+        datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")) >= report_since
     ]
 
     log.info("Writing narrative (dry_run=%s)…", dry_run)

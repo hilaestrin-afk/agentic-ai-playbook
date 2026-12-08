@@ -1,0 +1,200 @@
+import csv
+
+from feedback_triage.models import Theme
+from feedback_triage import reporter
+
+
+def _theme(theme_id: str) -> Theme:
+    return Theme(
+        theme_id=theme_id,
+        label=f"Theme {theme_id}",
+        issue_numbers=[1],
+        unique_users=1,
+        theme_summary="Existing representative summary",
+        score=0.5,
+    )
+
+
+def test_summary_failure_is_visible_in_markdown_and_csv(tmp_path, monkeypatch):
+    theme = _theme("theme-1")
+
+    def fail_summary(**kwargs):
+        raise RuntimeError("API rate limit exceeded")
+
+    monkeypatch.setattr(reporter.llm_client, "call_structured", fail_summary)
+
+    summarized = reporter.generate_theme_summaries([theme], [])
+    updated = reporter.add_rationale(summarized)
+    md_path, csv_path = reporter.write_reports(updated, [], [], tmp_path)
+
+    markdown = md_path.read_text()
+    assert "LLM GENERATION INCOMPLETE" in markdown
+    assert "API rate limit exceeded" in markdown
+    assert "Not generated; see LLM generation warnings." in markdown
+    with csv_path.open(newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert "Theme summary generation failed" in row["generation_errors"]
+    assert "Rationale generation skipped" in row["generation_errors"]
+
+
+def test_missing_summary_skips_rationale_for_that_theme(monkeypatch):
+    themes = [_theme("one"), _theme("two")]
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[reporter._ThemeSummaryItem(theme_id="one", theme_summary="Shared pain")]
+        ),
+    )
+
+    summarized = reporter.generate_theme_summaries(themes, [])
+    assert summarized[0].theme_summary == "Shared pain"
+    assert summarized[1].theme_summary == "Not generated; see LLM generation warnings."
+    assert "no summary" in summarized[1].generation_errors[0]
+
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call",
+        lambda **kwargs: '[{"theme_id":"one","rationale":"High impact."}]',
+    )
+    updated = reporter.add_rationale(summarized)
+    assert updated[0].rationale == "High impact."
+    assert updated[1].rationale == "Not generated; see LLM generation warnings."
+    assert "summary is unavailable" in updated[1].generation_errors[-1]
+
+
+def test_missing_rationale_is_marked_for_that_theme(monkeypatch):
+    themes = [_theme("one"), _theme("two")]
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id="one", theme_summary="Shared pain"),
+                reporter._ThemeSummaryItem(theme_id="two", theme_summary="Another pain"),
+            ]
+        ),
+    )
+    summarized = reporter.generate_theme_summaries(themes, [])
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call",
+        lambda **kwargs: '[{"theme_id":"one","rationale":"High impact."}]',
+    )
+
+    updated = reporter.add_rationale(summarized)
+
+    assert updated[0].rationale == "High impact."
+    assert updated[1].rationale == "Not generated; see LLM generation warnings."
+    assert "no rationale" in updated[1].generation_errors[-1]
+
+
+def test_missing_rationale_is_visible_in_markdown_and_csv(tmp_path, monkeypatch):
+    themes = [_theme("one"), _theme("two")]
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id="one", theme_summary="Shared pain"),
+                reporter._ThemeSummaryItem(theme_id="two", theme_summary="Another pain"),
+            ]
+        ),
+    )
+    summarized = reporter.generate_theme_summaries(themes, [])
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call",
+        lambda **kwargs: '[{"theme_id":"one","rationale":"High impact."}]',
+    )
+    updated = reporter.add_rationale(summarized)
+
+    md_path, csv_path = reporter.write_reports(updated, [], [], tmp_path)
+
+    assert "no rationale" in md_path.read_text()
+    with csv_path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert rows[0]["rationale"] == "High impact."
+    assert "no rationale" in rows[1]["generation_errors"]
+
+
+def test_duplicate_summaries_only_mark_ambiguous_theme(monkeypatch):
+    themes = [_theme("one"), _theme("two")]
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id="one", theme_summary="First result"),
+                reporter._ThemeSummaryItem(theme_id="one", theme_summary="Conflicting result"),
+                reporter._ThemeSummaryItem(theme_id="two", theme_summary="Successful result"),
+            ]
+        ),
+    )
+
+    updated = reporter.generate_theme_summaries(themes, [])
+
+    assert updated[0].theme_summary == "Not generated; see LLM generation warnings."
+    assert "duplicate entries" in updated[0].generation_errors[0]
+    assert updated[1].theme_summary == "Successful result"
+
+
+def test_duplicate_rationales_only_mark_ambiguous_theme_and_report_it(
+    tmp_path, monkeypatch
+):
+    themes = [_theme("one"), _theme("two")]
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id="one", theme_summary="Shared pain"),
+                reporter._ThemeSummaryItem(theme_id="two", theme_summary="Another pain"),
+            ]
+        ),
+    )
+    summarized = reporter.generate_theme_summaries(themes, [])
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call",
+        lambda **kwargs: (
+            '[{"theme_id":"one","rationale":"First."},'
+            '{"theme_id":"one","rationale":"Duplicate."},'
+            '{"theme_id":"two","rationale":"Successful rationale."}]'
+        ),
+    )
+
+    updated = reporter.add_rationale(summarized)
+    md_path, csv_path = reporter.write_reports(updated, [], [], tmp_path)
+
+    assert "duplicate entries" in md_path.read_text()
+    with csv_path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert "duplicate entries" in rows[0]["generation_errors"]
+    assert rows[1]["rationale"] == "Successful rationale."
+
+
+def test_rationale_failure_is_visible_in_report(tmp_path, monkeypatch):
+    theme = _theme("theme-1")
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id="theme-1", theme_summary="Shared pain")
+            ]
+        ),
+    )
+    summarized = reporter.generate_theme_summaries([theme], [])
+
+    def fail_rationale(**kwargs):
+        raise RuntimeError("response timed out")
+
+    monkeypatch.setattr(reporter.llm_client, "call", fail_rationale)
+    updated = reporter.add_rationale(summarized)
+    md_path, _ = reporter.write_reports(updated, [], [], tmp_path)
+
+    markdown = md_path.read_text()
+    assert "LLM GENERATION INCOMPLETE" in markdown
+    assert "Rationale generation failed" in markdown
+    assert "response timed out" in markdown

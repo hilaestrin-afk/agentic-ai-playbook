@@ -37,9 +37,9 @@ GitHub API (open issues + comments)
   (all three factors computed in code)
         │
         ▼
-[ reporter.py ]  ← LLM for rationale text only
-  Adds 1-2 sentence rationale per theme
-  (why this priority, not what the score is)
+[ reporter.py ]  ← LLM summaries + rationales
+  Adds 1-2 sentence summaries and rationale per theme
+  Partial failures are marked in the report and CSV
         │
         ▼
   triage_report.md  (prioritized themes + review queue)
@@ -64,6 +64,7 @@ See [`examples/`](examples/) — generated from real trufflehog open issues.
 | Wrong severity | Severity is one input to the score, not the whole picture; frequency and recency balance it |
 | Ambiguous issue → wrong cluster | Needs-review items are excluded from clustering, surfaced separately |
 | Hallucinated issue content | LLM receives only the actual issue title + first 600 chars of body |
+| Missing theme summary or rationale | Successful themes remain; missing output is marked with a per-theme warning in the report and CSV |
 
 Items flagged `needs_review` are listed at the bottom of the report with a "low confidence" or "ambiguous" label. The review queue is never hidden.
 
