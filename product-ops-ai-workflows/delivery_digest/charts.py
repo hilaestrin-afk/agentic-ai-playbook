@@ -4,6 +4,9 @@ No LLM. Uses only the browser's built-in Canvas API via inline JS.
 """
 from __future__ import annotations
 
+import html
+from urllib.parse import urlsplit
+
 from .metrics import WeekMetrics
 from .bottlenecks import PrBottleneck
 
@@ -138,6 +141,41 @@ const bottlenecks = {bottlenecks_json};
 """
 
 
+def _escape_html(value: object) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def _safe_href(value: object) -> str | None:
+    if not isinstance(value, str) or any(ord(char) < 0x20 or ord(char) == 0x7F for char in value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return None
+        parsed.port
+    except ValueError:
+        return None
+    return _escape_html(value)
+
+
+def _script_json(value: object) -> str:
+    import json
+
+    return (
+        json.dumps(value)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def render_html(
     metrics: WeekMetrics,
     bottlenecks: list[PrBottleneck],
@@ -148,13 +186,18 @@ def render_html(
     days: int,
     report_date: str,
 ) -> str:
-    import json
-
-    rows = "".join(
-        f'<tr><td><a href="{b["url"]}">#{b["number"]}</a></td>'
-        f'<td>{b["title"][:80]}</td><td>{b["days_open"]}</td><td>{b["reason"]}</td></tr>'
-        for b in bottlenecks[:20]
-    ) or "<tr><td colspan='4'>No bottlenecks detected</td></tr>"
+    row_parts = []
+    for bottleneck in bottlenecks[:20]:
+        number = _escape_html(bottleneck["number"])
+        href = _safe_href(bottleneck.get("url"))
+        pr_number = f'<a href="{href}">#{number}</a>' if href else f"#{number}"
+        row_parts.append(
+            f"<tr><td>{pr_number}</td>"
+            f"<td>{_escape_html(str(bottleneck['title'])[:80])}</td>"
+            f"<td>{_escape_html(bottleneck['days_open'])}</td>"
+            f"<td>{_escape_html(bottleneck['reason'])}</td></tr>"
+        )
+    rows = "".join(row_parts) or "<tr><td colspan='4'>No bottlenecks detected</td></tr>"
 
     metrics_dict = {
         "prs_merged": metrics.prs_merged,
@@ -165,14 +208,16 @@ def render_html(
     }
 
     return _TEMPLATE.format(
-        title=f"{report_date} ({repo})",
-        repo=repo,
-        date=report_date,
+        title=_escape_html(f"{report_date} ({repo})"),
+        repo=_escape_html(repo),
+        date=_escape_html(report_date),
         days=days,
-        what_moved=narrative_what_moved.replace("{", "{{").replace("}", "}}"),
-        at_risk=narrative_at_risk.replace("{", "{{").replace("}", "}}"),
-        needs_decision=narrative_needs_decision.replace("{", "{{").replace("}", "}}"),
+        what_moved=_escape_html(narrative_what_moved),
+        at_risk=_escape_html(narrative_at_risk),
+        needs_decision=_escape_html(narrative_needs_decision),
         bottleneck_rows=rows,
-        metrics_json=json.dumps(metrics_dict),
-        bottlenecks_json=json.dumps(list(bottlenecks[:20])),
+        metrics_json=_script_json(metrics_dict),
+        bottlenecks_json=_script_json(
+            [{"reason": b["reason"]} for b in bottlenecks[:20]]
+        ),
     )

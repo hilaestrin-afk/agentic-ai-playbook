@@ -26,7 +26,10 @@ jobs:
         run: pip install -e .
 
       - name: Run weekly digest
-        run: ops digest --days 7
+        id: digest
+        run: |
+          ops digest --days 7 --refresh
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -39,8 +42,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           mkdir -p product-ops-ai-workflows/digests
-          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.md product-ops-ai-workflows/digests/ 2>/dev/null || true
-          cp product-ops-ai-workflows/delivery_digest/examples/digest_*.html product-ops-ai-workflows/digests/ 2>/dev/null || true
-          git add product-ops-ai-workflows/digests/
-          git diff --cached --quiet || git commit -m "chore: weekly delivery digest $(date +%Y-%m-%d)"
+          digest_date="${{ steps.digest.outputs.date }}"
+          cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.md" product-ops-ai-workflows/digests/
+          cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.html" product-ops-ai-workflows/digests/
+          git add "product-ops-ai-workflows/digests/digest_${digest_date}.md" "product-ops-ai-workflows/digests/digest_${digest_date}.html"
+          git diff --cached --quiet || git commit -m "chore: weekly delivery digest ${digest_date}"
           git push
