@@ -17,8 +17,13 @@ class NarrativeCheckResult(NamedTuple):
     suspicious: list[str]  # number strings in narrative not found in payload
 
 
+def _strip_thousands_sep(text: str) -> str:
+    # "5,065" → "5065" so the check doesn't flag thousands-formatted PR numbers
+    return re.sub(r'(?<=\d),(?=\d)', '', text)
+
+
 def _numbers(text: str) -> set[str]:
-    return set(re.findall(r'\b\d+(?:\.\d+)?\b', text))
+    return set(re.findall(r'\b\d+(?:\.\d+)?\b', _strip_thousands_sep(text)))
 
 
 def check_narrative(narrative_fields: list[str], payload: dict) -> NarrativeCheckResult:

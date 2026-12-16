@@ -5,57 +5,57 @@
 
 ## Summary for CS & Sales
 
-This release is notable for two reliability wins — deterministic result ordering (PR #5540) and PrivateKey timeout compliance (PR #5558) — that may resolve customer complaints about inconsistent or slow scans. Three detector accuracy fixes (SauceLabs #5581, HubSpot #5582, DigitalOcean #5545) will reduce false-positive verified findings for those platforms, so CS should proactively flag this to affected customers and suggest re-scanning. The new Baseten detector (#5484) is a good talking point for ML/AI-focused prospects and customers.
+This release is notable for two false-positive fixes (SauceLabs and HubSpot verification) and a timeout fix for private key cracking — all good responses to known customer pain points worth proactively communicating. The new Baseten detector expands coverage for ML platform customers, and the OpenTelemetry security update should be flagged for compliance-sensitive accounts. Result ordering and deduplication improvements may affect integrations that consume TruffleHog output downstream, so give a heads-up to customers with tight pipeline integrations.
 
 ## Known Limitations
 
-The AWS Secrets Manager `upsert_error` field (PR #5566) is a TruffleHog Enterprise-only feature and has no effect in the open-source build. Passphrase cracking timeout compliance (PR #5558) stops cracking between attempts, not mid-attempt, so very long individual attempts may still briefly exceed the deadline.
+PR #5545 (DigitalOcean v2 detector update) and PR #5566 (AWS Secrets Manager upsert_error metadata) have no body detail available; CS should refer customers to the linked PRs if they need specifics on those changes.
 
 ## Change Details
 
 ### [New] PR #5484
-**Customer line:** Detect, verify, and analyze Baseten API keys — including both legacy and current key formats — so ML platform credentials are no longer missed during scans (PR #5484).  
-**What to tell customers:** Baseten is a popular ML model-serving platform. The detector is versioned to handle two key formats and includes live verification and an analyzer. Good to highlight for customers in the ML/AI space.  
+**Customer line:** Detect exposed Baseten API keys automatically with the new Baseten detector (PR #5484).  
+**What to tell customers:** New detector for Baseten — worth highlighting to customers who use ML deployment platforms. No known limitations at launch.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5484
 
-### [New] PR #5566
-**Customer line:** Surface AWS Secrets Manager write failures directly in scan results so users immediately know when a secret could not be stored (PR #5566).  
-**What to tell customers:** This is a TruffleHog Enterprise feature. The new `upsert_error` field is proto3-additive and wire-compatible, so no breaking changes for existing integrations. Relevant for Enterprise customers using the AWS Secrets Manager vault write-back feature.  
+### [Improved] PR #5566
+**Customer line:** Surface AWS Secrets Manager upsert errors in source metadata so customers can more easily diagnose write failures (PR #5566).  
+**What to tell customers:** Useful for customers using TruffleHog with AWS Secrets Manager integration — upsert errors are now visible in metadata rather than being silently swallowed.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5566
 
-### [New] PR #5550
-**Customer line:** Gain visibility into detectors that run past their timeout via a new Prometheus counter and gauge, making it easier to diagnose and alert on runaway detector goroutines (PR #5550).  
-**What to tell customers:** Primarily an operational/observability improvement for teams running TruffleHog at scale. New metrics: `trufflehog_scanner_detector_timeout_ignored_total` (counter) and a gauge for currently-stuck workers. CS can mention this to customers who have raised concerns about scan hangs or latency.  
+### [Improved] PR #5550
+**Customer line:** Gain better observability into slow or misbehaving detectors with new metrics and follow-up logging when a detector ignores its timeout (PR #5550).  
+**What to tell customers:** Primarily an internal observability improvement; customers using self-hosted deployments with metrics pipelines may see new data points. Good context for troubleshooting scan slowness tickets.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5550
 
 ### [Fixed] PR #5581
-**Customer line:** Eliminate false-positive 'live key' verdicts for SauceLabs by switching verification to an identity endpoint that all valid keys can access, rather than an admin-only endpoint that returns 403 for non-admins (PR #5581).  
-**What to tell customers:** Previously, any SauceLabs key held by a non-admin user would appear verified because the admin endpoint returns 403 for valid but unprivileged keys. Customers who saw inflated SauceLabs verified findings should re-scan. No known limitations post-fix.  
+**Customer line:** Eliminate false positives for SauceLabs credentials by verifying against the identity endpoint, so proxy-generated 403s are no longer reported as live secrets (PR #5581).  
+**What to tell customers:** Customers who reported SauceLabs false positives from proxy environments should see those resolved. Good to reference when closing related support tickets.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5581
 
 ### [Fixed] PR #5558
-**Customer line:** Prevent expensive encrypted private key passphrase cracking from blocking the scanner indefinitely by honoring the caller's context timeout between attempts (PR #5558).  
-**What to tell customers:** This was causing goroutine pinning in production, slowing down other detectors. The fix makes passphrase cracking cooperative with scan timeouts. Customers who noticed slow scans with many encrypted private keys may see improved throughput.  
+**Customer line:** Prevent private key passphrase cracking from running indefinitely by ensuring it respects its context timeout (PR #5558).  
+**What to tell customers:** Customers scanning repos with many encrypted private keys may notice faster scan completion. Previously, passphrase cracking could stall a scan beyond its configured timeout.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5558
 
 ### [Fixed] PR #5582
-**Customer line:** Reduce false-positive verified HubSpot findings by only treating 403 responses that include HubSpot's documented scope-error body as live tokens, rather than any 403 (PR #5582).  
-**What to tell customers:** Applies to both HubSpot v1 and v2 detectors. Customers behind proxies that return generic 403s were seeing every HubSpot token appear verified. Advise affected customers to re-scan. No known limitations post-fix.  
+**Customer line:** Reduce HubSpot false positives by only treating MISSING_SCOPES 403 responses as live tokens, ignoring other 403 error types (PR #5582).  
+**What to tell customers:** Customers who flagged HubSpot false positives from restricted-scope or proxy 403s should see improvement. Pair with PR #5581 notes when discussing verification accuracy improvements.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5582
 
 ### [Improved] PR #5540
-**Customer line:** Scanning the same input twice now produces results in a consistent order and deduplication is correctly scoped per job, eliminating non-deterministic or missing findings (PR #5540).  
-**What to tell customers:** Previously, Go map iteration non-determinism could cause different findings on repeated scans of identical input, and dedupe state could bleed across jobs. This is a reliability fix that improves customer trust in scan reproducibility. Worth highlighting to customers who reported inconsistent results.  
+**Customer line:** Get more consistent, reproducible scan results with deterministic result ordering and deduplication scoped to the individual job (PR #5540).  
+**What to tell customers:** Customers who noticed non-deterministic result ordering across repeated scans should see more stable output. This may also reduce duplicate findings in integrations that consume TruffleHog output.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5540
 
-### [Fixed] PR #5545
-**Customer line:** Verify DigitalOcean tokens more accurately by switching to the token-info endpoint used by DigitalOcean's own CLI, so tokens without account permissions are no longer incorrectly rejected (PR #5545).  
-**What to tell customers:** The old `/v2/account` endpoint rejected valid tokens lacking account-level permissions, causing false negatives. The new `/v1/oauth/token/info` endpoint validates all token types including AI Models access keys. Customers scanning DigitalOcean environments may see previously-missed findings surface.  
+### [Improved] PR #5545
+**Customer line:** Get more accurate DigitalOcean credential verification with an updated DigitalOcean v2 detector (PR #5545).  
+**What to tell customers:** Details on exact changes are sparse — if a customer asks specifically about what changed in DigitalOcean detection, refer to the PR. No known regressions.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5545
 
 ### [Improved] PR #5559
-**Customer line:** Protect scan infrastructure by upgrading the OpenTelemetry Go SDK to v1.47.0, which includes a security patch (PR #5559).  
-**What to tell customers:** Security-labeled dependency update. No user-facing behavior changes expected. CS can reference this if customers ask about dependency vulnerability posture.  
+**Customer line:** Protect against a security vulnerability by upgrading the OpenTelemetry SDK dependency to v1.47.0 (PR #5559).  
+**What to tell customers:** Security-labeled dependency update — customers in regulated environments or with strict dependency scanning policies should be informed of this upgrade. Recommend upgrading promptly.  
 **Link:** https://github.com/trufflesecurity/trufflehog/pull/5559
 
 ## Accuracy Check vs. Published Release Notes
