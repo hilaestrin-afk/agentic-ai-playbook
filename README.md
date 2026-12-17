@@ -1,35 +1,44 @@
 # agentic-ai-playbook
 
-I'm a Product Operations / Technical PM lead building AI-assisted tools for engineering workflows.
+[![CI](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml)
 
-This repo contains working examples of internal tooling I'd build to reduce manual status work in an R&D org. The tools use Claude to handle the text-understanding and prose-writing steps while keeping all counting, scoring, and filtering in plain deterministic Python.
+R&D teams lose time to manual status reporting, release notes and feedback triage. This repo contains working examples of internal tools I'd build to reduce that work. The tools use Claude for understanding text and writing prose; all counting, scoring and filtering is plain, deterministic Python.
+
+I'm a Product Operations / Technical PM lead building AI-assisted tools for engineering workflows. **This is a personal portfolio project, not work from a past employer.**
 
 ## What's here
 
-### [product-ops-ai-workflows/](product-ops-ai-workflows/)
+[product-ops-ai-workflows/](product-ops-ai-workflows/) contains three independent tools that run on real public data from [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog):
 
-Three independent tools that run on real public data from [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog):
+| Tool | What it does | Example output |
+|------|--------------|----------------|
+| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and reviewer load; writes a leadership narrative with links | [Digest](product-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
+| **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions | [Customer](product-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md), [internal](product-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md) |
+| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency | [Triage report](product-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
 
-| Tool | What it does |
-|------|-------------|
-| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and reviewer load; writes a leadership narrative with links |
-| **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions |
-| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency |
+CI runs the tests and the no-key demo on every pull request and every push to `main`.
+
+## Example: from the weekly digest
+
+> **8 PRs merged with solid S3 and detector improvements, but throughput is 18% below trend and 167 stale PRs demand a triage and reviewer-load decision.**
+>
+> | Metric | Value |
+> |--------|-------|
+> | PRs merged | 8 |
+> | Median cycle time | 21.5 h |
+> | Stale open PRs (7+ days no activity) | 167 |
+> | Aging open bugs (14+ days) | 101 |
+> | Throughput trend | 0.82× vs. 4-week avg |
+
+Excerpt from the [3 December digest](product-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md).
 
 ## Why workflows, not agents
 
-These are **AI-assisted workflows** — deterministic pipelines with LLM steps for text understanding and prose writing — not autonomous agents. This is a deliberate design choice. Deterministic code handles counting, dates, filtering, and scoring because those steps are testable, auditable, and cheap to debug. The LLM handles only the parts that require language understanding: classifying freeform text and writing readable output. That boundary makes the tools easier to trust, cheaper to run, and straightforward to hand off to a team.
-
-## Example outputs
-
-- [Weekly Delivery Digest](product-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md)
-- [Release Notes (customer)](product-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md)
-- [Release Notes (internal)](product-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md)
-- [Feedback Triage Report](product-ops-ai-workflows/feedback_triage/examples/triage_report.md)
+These tools are fixed pipelines with LLM steps, not autonomous agents. Code handles counting, dates, filtering and scoring, because those steps need to be testable and easy to audit. The LLM only classifies free text and writes readable output. That makes the tools easier to trust, cheaper to run and simpler to hand off to a team.
 
 ## Try the dry-run demo
 
-No API key or network access needed. This runs all three tools on the committed data snapshot:
+No API key is needed, and the demo itself makes no network calls. It runs all three tools on the committed data snapshot (requires Python 3.11+):
 
 ```bash
 cd product-ops-ai-workflows
@@ -37,10 +46,8 @@ pip install -e ".[dev]"
 make demo
 ```
 
-Reports are written to `product-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above show the real thing.
+Reports are written to `product-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above contain text written by Claude.
 
-## References that would need updating if the repo is renamed
+## Rolling it out
 
-- `common/config.py` → `PORTFOLIO_REPO_URL` default value
-- `product-ops-ai-workflows/README.md` → CI badge URL
-- Both `.github/workflows/*.yml` → badge and any hardcoded repo references
+[How I'd roll this out in an R&D org](product-ops-ai-workflows/README.md#how-id-roll-this-out-in-an-rd-org) covers data sources, a one-team pilot, proposed success targets, risks and ownership. It is a plan, not a record of a completed rollout.

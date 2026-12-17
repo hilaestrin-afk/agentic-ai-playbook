@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml)
 
-**Personal portfolio project.** These are working examples of AI-native internal tools I'd build as a Product Operations / Technical PM lead. They are not from a past employer and do not represent production systems.
+**Personal portfolio project.** These are working examples of AI-assisted internal tools I'd build as a Product Operations / Technical PM lead. They are not from a past employer and do not represent production systems.
 
 ## What's here
 
@@ -113,7 +113,7 @@ Files committed to a repo are fine for a demo. In production:
 ### Rollout plan
 
 1. **Pilot with one team** (4–6 weeks). Pick a team with a willing lead. Run the tools on their real data, review output together weekly, adjust prompts and thresholds until the output is useful without editing.
-2. **Define success metrics before expanding:**
+2. **Define success metrics before expanding** (proposed targets, not achieved results):
    - Time engineering leads spend on status reporting (target: cut by ≥50%).
    - Triage turnaround: days from issue filed to theme-scored and triaged (target: same week).
    - Release notes edit rate: % of generated notes published without manual rewrites (target: ≥70% within 2 months).
@@ -125,10 +125,10 @@ Files committed to a repo are fine for a demo. In production:
 | Risk | Control |
 |------|---------|
 | Customer ticket content sent to an external LLM | Data classification review before connecting any customer-facing source. PII scrubbing or on-prem/VPC deployment if required by policy. |
-| LLM writes incorrect release notes that go public | Human approval gate: output is a draft PR, not a publish. The `needs_review` flag marks anything the number-check failed. |
+| LLM writes incorrect release notes that go public | Human approval gate: output is a draft PR, not a publish. An accuracy check compares the PRs covered with the published release notes. |
 | Prompt drift degrades output quality silently | Spot-check a sample of classified issues each sprint. Alert if `needs_review` rate exceeds a threshold (e.g., >15%). |
-| Cost overrun | Token usage and estimated cost are logged per call. Set a budget alert at $X/month in the LLM provider console. Batch classification (Task 7) reduces call volume by ~10–20×. |
-| Model is wrong and nobody catches it | The deterministic/LLM boundary limits blast radius: counts and dates are always correct. LLM errors show up in prose and classifications, which go through human review before action. |
+| Cost overrun | Token usage and estimated cost are logged per call. Set a monthly budget alert in the LLM provider console. Batch classification reduces call volume by ~10–20×. |
+| Model is wrong and nobody catches it | The deterministic/LLM boundary limits blast radius: counts and dates come from tested code, not the LLM. LLM errors show up in prose and classifications, which go through human review before action. |
 
 ### Ownership
 
