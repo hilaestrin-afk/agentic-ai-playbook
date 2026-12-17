@@ -9,7 +9,7 @@ GITHUB_TOKEN: str = os.environ.get("GITHUB_TOKEN", "")
 MODEL: str = os.environ.get("MODEL", "claude-sonnet-4-6")
 GITHUB_REPO: str = os.environ.get("GITHUB_REPO", "trufflesecurity/trufflehog")
 PORTFOLIO_REPO_URL: str = os.environ.get(
-    "PORTFOLIO_REPO_URL", "https://github.com/hilaestrin-afk/agentic-ai-playbook"
+    "PORTFOLIO_REPO_URL", "https://github.com/hilaestrin-afk/engineering-ops-ai-workflows"
 )
 
 ROOT = Path(__file__).parent.parent

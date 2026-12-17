@@ -1,6 +1,6 @@
 # Product Ops AI Workflows
 
-[![CI](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml)
+[![CI](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml)
 
 **Personal portfolio project.** These are working examples of AI-assisted internal tools I'd build as a Product Operations / Technical PM lead. They are not from a past employer and do not represent production systems.
 

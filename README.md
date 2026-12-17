@@ -1,6 +1,6 @@
-# agentic-ai-playbook
+# engineering-ops-ai-workflows
 
-[![CI](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/agentic-ai-playbook/actions/workflows/ci.yml)
+[![CI](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml)
 
 R&D teams lose time to manual status reporting, release notes and feedback triage. This repo contains working examples of internal tools I'd build to reduce that work. The tools use Claude for understanding text and writing prose; all counting, scoring and filtering is plain, deterministic Python.
 
