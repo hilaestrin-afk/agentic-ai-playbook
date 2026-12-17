@@ -48,6 +48,10 @@ make demo
 
 Reports are written to `product-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above contain text written by Claude.
 
+## What I learned
+
+Coming from technical project management, I wanted to explore how AI could reduce the manual effort involved in R&D reporting. One of my key learnings was identifying which parts of a workflow benefit from an LLM and which require deterministic logic to remain reliable and measurable.
+
 ## Rolling it out
 
 [How I'd roll this out in an R&D org](product-ops-ai-workflows/README.md#how-id-roll-this-out-in-an-rd-org) covers data sources, a one-team pilot, proposed success targets, risks and ownership. It is a plan, not a record of a completed rollout.
