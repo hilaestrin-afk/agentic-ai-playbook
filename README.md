@@ -1,4 +1,4 @@
-# aEngineering Ops AI Workflows
+# Engineering Ops AI Workflows
 
 I'm a Product Operations / Technical PM lead building AI-assisted tools for engineering workflows.
 
