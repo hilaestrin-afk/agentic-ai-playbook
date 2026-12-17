@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: product-ops-ai-workflows
+        working-directory: engineering-ops-ai-workflows
 
     steps:
       - name: Check for API key
@@ -60,10 +60,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          mkdir -p product-ops-ai-workflows/digests
+          mkdir -p engineering-ops-ai-workflows/digests
           digest_date="${{ steps.digest.outputs.date }}"
-          cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.md" product-ops-ai-workflows/digests/
-          cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.html" product-ops-ai-workflows/digests/
-          git add "product-ops-ai-workflows/digests/digest_${digest_date}.md" "product-ops-ai-workflows/digests/digest_${digest_date}.html"
+          cp "engineering-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.md" engineering-ops-ai-workflows/digests/
+          cp "engineering-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.html" engineering-ops-ai-workflows/digests/
+          git add "engineering-ops-ai-workflows/digests/digest_${digest_date}.md" "engineering-ops-ai-workflows/digests/digest_${digest_date}.html"
           git diff --cached --quiet || git commit -m "chore: delivery digest ${digest_date}"
           git push

@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: product-ops-ai-workflows
+        working-directory: engineering-ops-ai-workflows
 
     steps:
       - uses: actions/checkout@v4

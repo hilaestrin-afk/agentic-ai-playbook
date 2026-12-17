@@ -8,13 +8,13 @@ I'm a Product Operations / Technical PM lead building AI-assisted tools for engi
 
 ## What's here
 
-[product-ops-ai-workflows/](product-ops-ai-workflows/) contains three independent tools that run on real public data from [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog):
+[engineering-ops-ai-workflows/](engineering-ops-ai-workflows/) contains three independent tools that run on real public data from [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog):
 
 | Tool | What it does | Example output |
 |------|--------------|----------------|
-| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and reviewer load; writes a leadership narrative with links | [Digest](product-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
-| **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions | [Customer](product-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md), [internal](product-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md) |
-| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency | [Triage report](product-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
+| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and reviewer load; writes a leadership narrative with links | [Digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
+| **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions | [Customer](engineering-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md), [internal](engineering-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md) |
+| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency | [Triage report](engineering-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
 
 CI runs the tests and the no-key demo on every pull request and every push to `main`.
 
@@ -30,7 +30,7 @@ CI runs the tests and the no-key demo on every pull request and every push to `m
 > | Aging open bugs (14+ days) | 101 |
 > | Throughput trend | 0.82× vs. 4-week avg |
 
-Excerpt from the [3 December digest](product-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md).
+Excerpt from the [3 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md).
 
 ## Why workflows, not agents
 
@@ -41,12 +41,12 @@ These tools are fixed pipelines with LLM steps, not autonomous agents. Code hand
 No API key is needed, and the demo itself makes no network calls. It runs all three tools on the committed data snapshot (requires Python 3.11+):
 
 ```bash
-cd product-ops-ai-workflows
+cd engineering-ops-ai-workflows
 pip install -e ".[dev]"
 make demo
 ```
 
-Reports are written to `product-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above contain text written by Claude.
+Reports are written to `engineering-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above contain text written by Claude.
 
 ## What I learned
 
@@ -54,4 +54,4 @@ Coming from technical project management, I wanted to explore how AI could reduc
 
 ## Rolling it out
 
-[How I'd roll this out in an R&D org](product-ops-ai-workflows/README.md#how-id-roll-this-out-in-an-rd-org) covers data sources, a one-team pilot, proposed success targets, risks and ownership. It is a plan, not a record of a completed rollout.
+[How I'd roll this out in an R&D org](engineering-ops-ai-workflows/README.md#how-id-roll-this-out-in-an-rd-org) covers data sources, a one-team pilot, proposed success targets, risks and ownership. It is a plan, not a record of a completed rollout.
