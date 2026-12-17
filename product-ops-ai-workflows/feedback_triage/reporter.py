@@ -18,6 +18,11 @@ from .models import IssueClassification, Theme
 
 log = logging.getLogger(__name__)
 
+# Only the highest-scoring themes are sent to the LLM. Themes past this limit keep
+# the representative summary set by the clusterer and get no rationale.
+LLM_THEME_LIMIT = 20
+_NOT_GENERATED = "Not generated; see LLM generation warnings."
+
 # --- Theme summary generation ---
 
 _SUMMARY_SYSTEM = """\
@@ -45,7 +50,7 @@ def _mark_generation_error(
     message: str,
 ) -> Theme:
     return theme.model_copy(update={
-        field: "Not generated; see LLM generation warnings.",
+        field: _NOT_GENERATED,
         "generation_errors": [*theme.generation_errors, message],
     })
 
@@ -62,7 +67,7 @@ def generate_theme_summaries(
         ]
 
     cls_map: dict[int, IssueClassification] = {c.issue_number: c for c in classifications}
-    requested_themes = themes[:20]
+    requested_themes = themes[:LLM_THEME_LIMIT]
 
     payload = []
     for t in requested_themes:
@@ -111,14 +116,8 @@ def generate_theme_summaries(
                 summaries[item.theme_id] = item.theme_summary
 
     updated = []
-    for theme in themes:
-        if theme not in requested_themes:
-            updated.append(_mark_generation_error(
-                theme,
-                "theme_summary",
-                "Theme summary generation skipped: only the first 20 themes are sent per request.",
-            ))
-        elif theme.theme_id in errors:
+    for theme in requested_themes:
+        if theme.theme_id in errors:
             updated.append(_mark_generation_error(theme, "theme_summary", errors[theme.theme_id]))
         elif theme.theme_id not in summaries:
             updated.append(_mark_generation_error(
@@ -129,7 +128,7 @@ def generate_theme_summaries(
         else:
             updated.append(theme.model_copy(update={"theme_summary": summaries[theme.theme_id]}))
 
-    return updated
+    return updated + themes[LLM_THEME_LIMIT:]
 
 
 # --- Rationale generation ---
@@ -150,28 +149,14 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
     if dry_run or not themes:
         return [t.model_copy(update={"rationale": "[dry-run] Stub rationale."}) for t in themes]
 
-    requested_themes = themes[:20]
-    eligible_themes = [
-        theme for theme in requested_themes
-        if not theme.generation_errors
-        and theme.theme_summary
-        != "Not generated; see LLM generation warnings."
-    ]
+    requested_themes = themes[:LLM_THEME_LIMIT]
+    remaining_themes = themes[LLM_THEME_LIMIT:]
+    skipped = "Rationale generation skipped because its theme summary is unavailable."
+    eligible_themes = [theme for theme in requested_themes if not theme.generation_errors]
     if not eligible_themes:
         return [
-            _mark_generation_error(
-                theme,
-                "rationale",
-                "Rationale generation skipped because its theme summary is unavailable."
-            )
-            if theme.generation_errors
-            else _mark_generation_error(
-                theme,
-                "rationale",
-                "Rationale generation skipped: only the first 20 themes are sent per request.",
-            )
-            for theme in themes
-        ]
+            _mark_generation_error(theme, "rationale", skipped) for theme in requested_themes
+        ] + remaining_themes
 
     payload = [
         {
@@ -219,9 +204,8 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             rationales = {}
             for index, item in enumerate(parsed):
                 if not isinstance(item, dict) or not isinstance(item.get("theme_id"), str):
-                    detail = f"Rationale response item {index + 1} has no valid theme_id."
-                    log.warning("%s", detail)
-                    errors.update({theme_id: detail for theme_id in expected_ids})
+                    # Skip only this item. A theme left without a rationale is marked below.
+                    log.warning("Ignoring rationale item %d: no valid theme_id", index + 1)
                     continue
                 theme_id = item["theme_id"]
                 if theme_id not in expected_ids:
@@ -241,14 +225,9 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
                     rationales[theme_id] = rationale
 
     updated = []
-    for theme in themes:
-        if theme not in eligible_themes:
-            message = (
-                "Rationale generation skipped because its theme summary is unavailable."
-                if theme.generation_errors
-                else "Rationale generation skipped: only the first 20 themes are sent per request."
-            )
-            updated.append(_mark_generation_error(theme, "rationale", message))
+    for theme in requested_themes:
+        if theme.generation_errors:
+            updated.append(_mark_generation_error(theme, "rationale", skipped))
         elif theme.theme_id in errors:
             updated.append(_mark_generation_error(theme, "rationale", errors[theme.theme_id]))
         elif theme.theme_id not in rationales:
@@ -260,7 +239,7 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
         else:
             updated.append(theme.model_copy(update={"rationale": rationales[theme.theme_id]}))
 
-    return updated
+    return updated + remaining_themes
 
 
 # --- Report writing ---
@@ -301,6 +280,11 @@ def write_reports(
         lines.extend(f"- **{label}:** {error}" for label, error in generation_warnings)
         lines.append("")
     lines.append("## Prioritized Themes\n")
+    if any(not theme.rationale for theme in themes[LLM_THEME_LIMIT:]):
+        lines.append(
+            f"_Only the top {LLM_THEME_LIMIT} of {len(themes)} themes are sent to the LLM for a summary "
+            "and rationale. The rest show the summary of one representative issue._\n"
+        )
 
     for rank, theme in enumerate(themes, 1):
         issue_links = ", ".join(
@@ -318,7 +302,10 @@ def write_reports(
             titles_md = "; ".join(f'"{t}"' for t in theme.top_issue_titles[:3])
             lines.append(f"**Example issues:** {titles_md}  ")
         lines.append(f"**Issues:** {issue_links}{more}  ")
-        lines.append(f"**Why this priority:** {theme.rationale}\n")
+        if theme.rationale:
+            lines.append(f"**Why this priority:** {theme.rationale}\n")
+        else:
+            lines.append("")
 
     if needs_review:
         lines += [

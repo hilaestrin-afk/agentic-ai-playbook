@@ -1,4 +1,7 @@
 import csv
+import json
+
+import pytest
 
 from feedback_triage.models import Theme
 from feedback_triage import reporter
@@ -198,3 +201,72 @@ def test_rationale_failure_is_visible_in_report(tmp_path, monkeypatch):
     assert "LLM GENERATION INCOMPLETE" in markdown
     assert "Rationale generation failed" in markdown
     assert "response timed out" in markdown
+
+
+def _stub_llm(monkeypatch, themes, rationale_items):
+    """Successful summaries for `themes`, and `rationale_items` as the rationale reply."""
+    monkeypatch.setattr(
+        reporter.llm_client,
+        "call_structured",
+        lambda **kwargs: reporter._ThemeSummaryList(
+            summaries=[
+                reporter._ThemeSummaryItem(theme_id=t.theme_id, theme_summary="LLM summary")
+                for t in themes
+            ]
+        ),
+    )
+    monkeypatch.setattr(reporter.llm_client, "call", lambda **kwargs: json.dumps(rationale_items))
+
+
+def test_themes_past_llm_limit_keep_summary_without_warnings(tmp_path, monkeypatch):
+    limit = reporter.LLM_THEME_LIMIT
+    themes = [_theme(f"t{i}") for i in range(limit + 3)]
+    _stub_llm(
+        monkeypatch,
+        themes[:limit],
+        [{"theme_id": t.theme_id, "rationale": "High impact."} for t in themes[:limit]],
+    )
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+    md_path, _ = reporter.write_reports(updated, [], [], tmp_path)
+
+    assert [t.theme_id for t in updated] == [t.theme_id for t in themes]
+    assert all(t.theme_summary == "LLM summary" for t in updated[:limit])
+    assert all(t.rationale == "High impact." for t in updated[:limit])
+    assert all(t.theme_summary == "Existing representative summary" for t in updated[limit:])
+    assert all(t.rationale == "" for t in updated[limit:])
+    assert not any(t.generation_errors for t in updated)
+    markdown = md_path.read_text()
+    assert "LLM GENERATION INCOMPLETE" not in markdown
+    assert markdown.count(f"Only the top {limit} of {limit + 3} themes") == 1
+
+
+def test_failed_summaries_leave_themes_past_limit_untouched(monkeypatch):
+    limit = reporter.LLM_THEME_LIMIT
+    themes = [_theme(f"t{i}") for i in range(limit + 1)]
+
+    def fail_summary(**kwargs):
+        raise RuntimeError("API rate limit exceeded")
+
+    monkeypatch.setattr(reporter.llm_client, "call_structured", fail_summary)
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+
+    assert all(t.generation_errors for t in updated[:limit])
+    assert updated[limit] == themes[limit]
+
+
+@pytest.mark.parametrize("bad_item", [{"rationale": "No id"}, {"theme_id": 7}, "not an object"])
+def test_malformed_rationale_item_keeps_valid_ones(monkeypatch, bad_item):
+    themes = [_theme("one"), _theme("two"), _theme("three")]
+    _stub_llm(monkeypatch, themes, [
+        {"theme_id": "one", "rationale": "First."},
+        bad_item,
+        {"theme_id": "three", "rationale": "Third."},
+    ])
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+
+    assert [updated[0].rationale, updated[2].rationale] == ["First.", "Third."]
+    assert not updated[0].generation_errors and not updated[2].generation_errors
+    assert "no rationale" in updated[1].generation_errors[0]

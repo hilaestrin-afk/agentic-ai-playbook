@@ -65,6 +65,7 @@ See [`examples/`](examples/) — generated from real trufflehog open issues.
 | Ambiguous issue → wrong cluster | Needs-review items are excluded from clustering, surfaced separately |
 | Hallucinated issue content | LLM receives only the actual issue title + first 600 chars of body |
 | Missing theme summary or rationale | Successful themes remain; missing output is marked with a per-theme warning in the report and CSV |
+| More themes than the LLM step covers | The top 20 get an LLM summary and rationale; the rest keep one issue's summary, and the report says so |
 
 Items flagged `needs_review` are listed at the bottom of the report with a "low confidence" or "ambiguous" label. The review queue is never hidden.
 
