@@ -30,7 +30,7 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
     )
     fetched = {}
 
-    def fetch_pull_requests(*, offline, state, since=None, max_items):
+    def fetch_pull_requests(*, offline, state, since=None, max_items=None):
         fetched[state] = (offline, since)
         if state == "open":
             return []
@@ -104,3 +104,58 @@ def test_llm_payload_mentions_first_review_only_when_measured():
     measured = _build_payload(metrics, [], [], [], 7, "2026-01-01")["metrics"]
     assert measured["median_time_to_first_review_hours"] == 1.5
     assert measured["prs_in_first_review_median"] == 1
+
+
+def _run_with_open_prs(tmp_path, monkeypatch, count: int, offline: bool) -> tuple[str, str]:
+    old = datetime.now(timezone.utc) - timedelta(days=30)
+    open_prs = [
+        {**_pr(n, old), "state": "open", "merged_at": None, "requested_reviewers": []}
+        for n in range(count)
+    ]
+    limits = {}
+
+    def fetch_pull_requests(*, offline, state, since=None, max_items=None):
+        limits[state] = max_items
+        return open_prs if state == "open" else [_pr(9999, datetime.now(timezone.utc))]
+
+    monkeypatch.setattr(cli, "snapshot_exists", lambda: offline)
+    monkeypatch.setattr(cli, "fetch_pull_requests", fetch_pull_requests)
+    monkeypatch.setattr(cli, "fetch_issues", lambda **kwargs: [])
+    monkeypatch.setattr(cli, "fetch_review_history", lambda prs, offline: {})
+    monkeypatch.setattr(cli, "DEMO_DIR", tmp_path)
+    cli.run(days=7, dry_run=True, offline=offline)
+    assert limits["open"] is None
+    return tuple(next(tmp_path.glob(f"digest_*.{ext}")).read_text() for ext in ("md", "html"))
+
+
+def test_live_digest_counts_every_open_pr(tmp_path, monkeypatch):
+    markdown, html = _run_with_open_prs(tmp_path, monkeypatch, 300, offline=False)
+    assert "| Stale open PRs (7+ days no activity) | 300 |" in markdown
+    assert "Incomplete data" not in markdown + html
+
+
+def test_digest_says_when_the_saved_open_pr_list_looks_cut_off(tmp_path, monkeypatch):
+    markdown, html = _run_with_open_prs(tmp_path, monkeypatch, 200, offline=True)
+    assert "| Stale open PRs (7+ days no activity) | at least 200 |" in markdown
+    assert "Incomplete data" in markdown and "Incomplete data" in html
+
+
+def test_closed_prs_are_cut_off_only_if_the_cap_hides_part_of_the_window():
+    now = datetime.now(timezone.utc)
+    recent = [_pr(n, now - timedelta(days=1)) for n in range(cli.MAX_CLOSED_PRS)]
+    since = now - timedelta(days=28)
+    assert cli._merged_prs_cut_off(recent, since)
+    assert not cli._merged_prs_cut_off(recent[:-1], since)
+    assert not cli._merged_prs_cut_off(recent[:-1] + [_pr(0, now - timedelta(days=40))], since)
+
+
+def test_llm_is_told_when_counts_are_minimums():
+    metrics = WeekMetrics(1, 2.0, None, 167, 0, 1.0)
+    complete = _build_payload(metrics, [], [], [], 7, "2026-01-01")
+    assert complete["metrics"]["stale_open_prs"] == 167 and "data_limits" not in complete
+
+    cut_off = _build_payload(
+        metrics._replace(open_prs_cut_off=True), [], [], [], 7, "2026-01-01"
+    )
+    assert cut_off["metrics"]["stale_open_prs"] == "at least 167"
+    assert cut_off["data_limits"]

@@ -20,17 +20,14 @@ CI runs the tests and the no-key demo on every pull request and every push to `m
 
 ## Example: from the weekly digest
 
-> **8 PRs merged with solid S3 and detector improvements, but throughput is 18% below trend and 167 stale PRs demand a triage and reviewer-load decision.**
->
 > | Metric | Value |
 > |--------|-------|
 > | PRs merged | 8 |
 > | Median cycle time | 21.5 h |
-> | Stale open PRs (7+ days no activity) | 167 |
 > | Aging open bugs (14+ days) | 101 |
 > | Throughput trend | 0.82× vs. 4-week avg |
 
-Excerpt from the [3 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md).
+Excerpt from the [3 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md). The stale PR, bottleneck and reviewer figures in that digest are too low: the tool then fetched at most 200 open PRs. It now fetches them all.
 
 ## Why workflows, not agents
 

@@ -27,6 +27,7 @@ Rules:
 - Keep each field to 1-3 sentences.
 - Throughput: use the pre-formatted "throughput" string exactly — do not restate it differently.
 - Describe ages in days or years exactly as given in the data; never round to decades.
+- If "data_limits" is present, state affected figures as minimums or uncertain, never as exact totals.
 - Words like "strong" or "weak" must agree with the direction field in the throughput data.
 - For awaiting-review bottlenecks, use "days_since_last_activity", not "days_open", when describing how long a PR has been waiting."""
 
@@ -42,7 +43,7 @@ def _stub(
     moved = f"{metrics.prs_merged} PRs merged in the last {days} days"
     if merged_prs:
         moved += f", including \"{merged_prs[0]['title']}\" ({merged_prs[0]['html_url']})"
-    risk = f"{metrics.stale_prs} stale open PRs and {metrics.aging_open_bugs} aging open bugs"
+    risk = f"{metrics.stale_text} stale open PRs and {metrics.aging_open_bugs} aging open bugs"
     if bottlenecks:
         risk += f"; the oldest blocked PR has been open {bottlenecks[0]['days_open']} days ({bottlenecks[0]['url']})"
     decision = "No reviewer has assigned reviews waiting"
@@ -54,7 +55,7 @@ def _stub(
         at_risk=f"[dry-run] {risk}.",
         needs_decision=f"[dry-run] {decision}.",
         one_line_summary=(
-            f"[dry-run] {metrics.prs_merged} PRs merged, {metrics.stale_prs} stale PRs, "
+            f"[dry-run] {metrics.prs_merged} PRs merged, {metrics.stale_text} stale PRs, "
             f"{metrics.aging_open_bugs} aging bugs."
         ),
     )
@@ -98,9 +99,10 @@ def _build_payload(
             "throughput_direction": direction,
             "median_cycle_hours": metrics.median_cycle_hours,
             **review_metrics,
-            "stale_open_prs": metrics.stale_prs,
+            "stale_open_prs": metrics.stale_text if metrics.open_prs_cut_off else metrics.stale_prs,
             "aging_open_bugs": metrics.aging_open_bugs,
         },
+        **({"data_limits": metrics.data_notes} if metrics.data_notes else {}),
         "bottlenecks": [
             {
                 "number": b["number"],

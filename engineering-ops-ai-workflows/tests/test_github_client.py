@@ -39,3 +39,21 @@ def test_review_history_is_saved_and_skips_prs_that_fail(tmp_path, monkeypatch):
     }}
     assert json.loads((tmp_path / "pr_reviews.json").read_text()) == live
     assert github_client.fetch_review_history([], offline=True) == live
+
+
+def test_a_small_issue_limit_does_not_shrink_the_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(github_client, "SNAPSHOT_DIR", tmp_path)
+    monkeypatch.setattr(
+        github_client, "_get_pages", lambda path, params=None: [{"number": n} for n in range(5)]
+    )
+    assert len(github_client.fetch_issues(max_items=2)) == 2
+    assert len(github_client.fetch_issues(offline=True)) == 5
+
+
+def test_every_open_pr_is_fetched_and_saved(tmp_path, monkeypatch):
+    monkeypatch.setattr(github_client, "SNAPSHOT_DIR", tmp_path)
+    monkeypatch.setattr(
+        github_client, "_get_pages", lambda path, params=None: [{"number": n} for n in range(650)]
+    )
+    assert len(github_client.fetch_pull_requests(state="open")) == 650
+    assert len(github_client.fetch_pull_requests(state="open", offline=True)) == 650

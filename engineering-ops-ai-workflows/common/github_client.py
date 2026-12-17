@@ -79,7 +79,7 @@ def fetch_issues(
     offline: bool = False,
     since: datetime | None = None,
     state: str = "open",
-    max_items: int = 500,
+    max_items: int | None = None,
 ) -> list[dict]:
     cache_key = f"issues_{state}"
     if offline:
@@ -96,16 +96,17 @@ def fetch_issues(
     log.info("Fetching issues for %s/%s (state=%s)…", owner, repo, state)
     items = _get_pages(f"/repos/{owner}/{repo}/issues", params)
     # GitHub issues endpoint returns PRs too; keep only real issues
-    issues = [i for i in items if "pull_request" not in i][:max_items]
+    issues = [i for i in items if "pull_request" not in i]
+    # Save them all: a smaller max_items must not shrink the snapshot other tools read
     _save_cache(cache_key, issues)
-    return issues
+    return issues[:max_items]
 
 
 def fetch_pull_requests(
     offline: bool = False,
     state: str = "closed",
     since: datetime | None = None,
-    max_items: int = 500,
+    max_items: int | None = None,
 ) -> list[dict]:
     cache_key = f"prs_{state}"
     if offline:

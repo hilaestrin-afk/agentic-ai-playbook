@@ -51,6 +51,14 @@ The saved snapshot has real review history for PRs merged in its last 7 days (`p
 
 See [`examples/`](examples/) — generated from real trufflehog GitHub data.
 
+The 3 December example was made when the tool fetched at most 200 open PRs, so its stale PR, bottleneck and reviewer figures are too low. The tool now fetches them all, and says so in the digest if saved data looks cut off.
+
+To recount a digest's numbers from the saved data, without using the digest's own code:
+
+```bash
+python scripts/check_digest.py
+```
+
 ---
 
 ## 4. Where the LLM can be wrong, and how the tool handles it

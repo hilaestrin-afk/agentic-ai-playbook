@@ -29,6 +29,27 @@ class WeekMetrics(NamedTuple):
     throughput_trend: float  # ratio vs. 4-week average (1.0 = same, >1 = faster)
     reviewed_prs: int = 0    # merged PRs the first-review median is based on
     prs_with_review_data: int = 0  # merged PRs whose review history we have
+    open_prs_cut_off: bool = False     # the open PR list is probably incomplete
+    merged_prs_cut_off: bool = False   # the closed PR list stops inside the 4-week window
+
+    @property
+    def stale_text(self) -> str:
+        return f"at least {self.stale_prs}" if self.open_prs_cut_off else str(self.stale_prs)
+
+    @property
+    def data_notes(self) -> list[str]:
+        notes = []
+        if self.open_prs_cut_off:
+            notes.append(
+                "The saved list of open PRs was probably cut off, and the least recently updated "
+                "go first. Stale PR, bottleneck and reviewer figures may be too low."
+            )
+        if self.merged_prs_cut_off:
+            notes.append(
+                "The list of closed PRs stops inside the 4-week window, so merge counts and the "
+                "throughput trend may be wrong."
+            )
+        return notes
 
 
 def review_wait_hours(pr: dict, history: dict) -> float | None:
@@ -64,6 +85,8 @@ def compute_metrics(
     days: int = 7,
     now: datetime | None = None,
     review_history: dict[str, dict] | None = None,
+    open_prs_cut_off: bool = False,
+    merged_prs_cut_off: bool = False,
 ) -> WeekMetrics:
     now = now or _now()
     cutoff = now - timedelta(days=days)
@@ -122,4 +145,6 @@ def compute_metrics(
         throughput_trend=round(trend, 2),
         reviewed_prs=len(review_hours),
         prs_with_review_data=len(with_history),
+        open_prs_cut_off=open_prs_cut_off,
+        merged_prs_cut_off=merged_prs_cut_off,
     )

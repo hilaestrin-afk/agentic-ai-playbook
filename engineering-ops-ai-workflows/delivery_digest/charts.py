@@ -34,7 +34,7 @@ _TEMPLATE = """\
 <body>
 <h1>Weekly Delivery Digest — {repo}</h1>
 <div class="meta">Generated {date} &middot; {days}-day window &middot; Data: trufflesecurity/trufflehog (public GitHub)</div>
-
+{data_notes}
 <div class="narrative">
   <h2>Summary</h2>
   <p><strong>What moved:</strong> {what_moved}</p>
@@ -212,6 +212,10 @@ def render_html(
         repo=_escape_html(repo),
         date=_escape_html(report_date),
         days=days,
+        data_notes="".join(
+            f"<p><strong>Incomplete data:</strong> {_escape_html(note)}</p>\n"
+            for note in metrics.data_notes
+        ),
         what_moved=_escape_html(narrative_what_moved),
         at_risk=_escape_html(narrative_at_risk),
         needs_decision=_escape_html(narrative_needs_decision),

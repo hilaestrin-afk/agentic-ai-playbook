@@ -173,7 +173,8 @@ def compare(digest: dict, actual: dict) -> list[tuple[str, str, str, bool | None
             coverage = re.search(r"\((\d+ of \d+)", label)
             shown = f"{shown} ({coverage[1] if coverage else '?'})"
             expected = f"{expected} ({actual['first_review_coverage']})"
-        rows.append((name, shown, str(expected), shown == expected))
+        # "at least 167" is how the digest marks a count from a cut-off list
+        rows.append((name, shown, str(expected), shown.removeprefix("at least ") == expected))
 
     # The digest lists at most 30 merged PRs, 15 bottlenecks, 10 reviewers
     listed, merged = digest["merged"], actual["merged"]
