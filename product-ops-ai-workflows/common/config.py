@@ -16,6 +16,13 @@ ROOT = Path(__file__).parent.parent
 SNAPSHOT_DIR = ROOT / "data" / "trufflehog_snapshot"
 SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
+# --dry-run writes here (git-ignored) so a demo never overwrites the real examples
+DEMO_DIR = ROOT / "demo_output"
+DEMO_BANNER = (
+    "> **Demo mode (`--dry-run`):** no AI was called. Simple rules stand in for the "
+    "AI-written text and classifications; the source data is real.\n"
+)
+
 # Pricing per million tokens (input / output) — update if model changes
 _PRICING: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-6": (3.00, 15.00),

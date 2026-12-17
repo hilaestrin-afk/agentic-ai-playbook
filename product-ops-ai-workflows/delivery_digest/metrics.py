@@ -33,9 +33,11 @@ def compute_metrics(
     prs: list[dict],
     issues: list[dict],
     days: int = 7,
+    now: datetime | None = None,
 ) -> WeekMetrics:
-    cutoff = _now() - timedelta(days=days)
-    four_week_cutoff = _now() - timedelta(weeks=4)
+    now = now or _now()
+    cutoff = now - timedelta(days=days)
+    four_week_cutoff = now - timedelta(weeks=4)
 
     # --- PRs merged this window ---
     merged_this_week = [
@@ -62,20 +64,20 @@ def compute_metrics(
             review_hours.append((first_review - created).total_seconds() / 3600)
 
     # --- Stale open PRs ---
-    stale_cutoff = _now() - timedelta(days=7)
+    stale_cutoff = now - timedelta(days=7)
     stale_prs = sum(
         1 for p in prs
         if p.get("state") == "open"
-        and (_dt(p.get("updated_at")) or _now()) < stale_cutoff
+        and (_dt(p.get("updated_at")) or now) < stale_cutoff
     )
 
     # --- Aging open bugs ---
-    bug_cutoff = _now() - timedelta(days=14)
+    bug_cutoff = now - timedelta(days=14)
     aging_bugs = sum(
         1 for i in issues
         if i.get("state") == "open"
         and any(l["name"].lower() in ("bug", "type: bug", "kind/bug") for l in i.get("labels", []))
-        and (_dt(i.get("created_at")) or _now()) < bug_cutoff
+        and (_dt(i.get("created_at")) or now) < bug_cutoff
     )
 
     # --- Throughput trend: merged this week vs. weekly average over last 4 weeks ---

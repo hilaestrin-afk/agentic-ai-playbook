@@ -37,9 +37,10 @@ def find_bottlenecks(
     review_wait_days: int = 2,
     long_discussion_comments: int = 15,
     stale_days: int = 7,
+    now: datetime | None = None,
 ) -> list[PrBottleneck]:
     bottlenecks: list[PrBottleneck] = []
-    now = _now()
+    now = now or _now()
 
     for p in prs:
         if p.get("state") != "open":

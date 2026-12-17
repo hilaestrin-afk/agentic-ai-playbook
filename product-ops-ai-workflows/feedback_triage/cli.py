@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from common.github_client import fetch_issues, snapshot_exists
+from common.config import DEMO_DIR
+from common.github_client import fetch_issues, latest_activity, snapshot_exists
 from .classifier import classify_batch
 from .clusterer import cluster
 from .scorer import score_themes
@@ -33,7 +34,9 @@ def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max
     log.info("%d themes identified", len(themes))
 
     log.info("Scoring themes…")
-    themes = score_themes(themes, classifications, issues)
+    themes = score_themes(
+        themes, classifications, issues, now=latest_activity(issues) if offline else None
+    )
 
     log.info("Generating theme summaries (dry_run=%s)…", dry_run)
     themes = generate_theme_summaries(themes, classifications, dry_run=dry_run)
@@ -41,5 +44,7 @@ def run(dry_run: bool = False, offline: bool = False, refresh: bool = False, max
     log.info("Adding rationale (dry_run=%s)…", dry_run)
     themes = add_rationale(themes, dry_run=dry_run)
 
-    md_path, csv_path = write_reports(themes, classifications, issues, OUT_DIR)
+    md_path, csv_path = write_reports(
+        themes, classifications, issues, DEMO_DIR if dry_run else OUT_DIR, dry_run=dry_run
+    )
     log.info("Done.\n  Markdown: %s\n  CSV:      %s", md_path, csv_path)

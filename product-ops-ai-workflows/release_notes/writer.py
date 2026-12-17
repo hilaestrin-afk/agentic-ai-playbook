@@ -29,15 +29,6 @@ Rules:
 """
 
 
-_STUB_ITEM = ChangeItem(
-    category=ChangeCategory.improved,
-    summary="[dry-run] Stub change item.",
-    pr_number=0,
-    pr_url="https://github.com/trufflesecurity/trufflehog/pull/0",
-    internal_note="[dry-run] No internal note.",
-)
-
-
 def write_release_notes(
     grouped_prs: dict[ChangeCategory, list[dict]],
     version_range: str,
@@ -46,9 +37,19 @@ def write_release_notes(
     if dry_run:
         return ReleaseNotes(
             version_range=version_range,
-            customer_intro="[dry-run] Release notes stub.",
-            changes=[_STUB_ITEM],
-            internal_summary="[dry-run] Internal summary stub.",
+            customer_intro="[dry-run] PR titles and rule-based categories, before any AI rewriting.",
+            changes=[
+                ChangeItem(
+                    category=cat,
+                    summary=pr["title"],
+                    pr_number=pr["number"],
+                    pr_url=pr["html_url"],
+                    internal_note="[dry-run] The AI-written CS/Sales note goes here.",
+                )
+                for cat, prs in grouped_prs.items()
+                for pr in prs
+            ],
+            internal_summary="[dry-run] The AI-written CS/Sales summary goes here.",
             known_limitations="",
         )
 

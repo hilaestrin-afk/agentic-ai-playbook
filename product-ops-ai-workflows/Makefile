@@ -1,4 +1,4 @@
-.PHONY: install test lint fetch-snapshot
+.PHONY: install test lint fetch-snapshot demo digest digest-dry release-notes release-notes-dry triage triage-dry
 
 install:
 	pip install -e ".[dev]"
@@ -22,10 +22,13 @@ release-notes:
 	ops release-notes --from $(FROM) --to $(TO)
 
 release-notes-dry:
-	ops release-notes --from v3.80 --to v3.81 --dry-run --offline
+	ops release-notes --from v3.99.9 --to v3.100.1 --dry-run --offline
 
 triage:
 	ops triage
 
 triage-dry:
 	ops triage --dry-run --offline
+
+# All three tools on saved data: no API key, no network. Output in demo_output/
+demo: digest-dry release-notes-dry triage-dry

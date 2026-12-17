@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from pydantic import BaseModel
 
@@ -60,21 +61,45 @@ def _fallback(issue: dict) -> IssueClassification:
     )
 
 
-def _stub(issue_number: int) -> IssueClassification:
+# --dry-run only: rough rules that stand in for the LLM so the demo shows realistic themes.
+_DEMO_AREAS: list[tuple[str, re.Pattern]] = [
+    (area, re.compile(pattern, re.I))
+    for area, pattern in (
+        ("false positives", r"false.?(positive|verif)|\bFP\b"),
+        ("CI/CD integration", r"github.?action|pre-?commit|\bhook|\bCI\b|pipeline"),
+        ("performance", r"slow|performance|memory|timeout|hang"),
+        ("output formats", r"json|sarif|output|report"),
+        ("installation", r"install|homebrew|brew|windows|binary"),
+        ("detectors", r"detect|api.?key|token|credential|secret"),
+    )
+]
+_DEMO_LABELS = {
+    "bug": IssueType.bug,
+    "enhancement": IssueType.feature_request,
+    "question": IssueType.question,
+    "documentation": IssueType.docs,
+}
+
+
+def _stub(issue: dict) -> IssueClassification:
+    title = issue["title"]
+    labels = [label["name"].lower() for label in issue.get("labels", [])]
+    issue_type = next((_DEMO_LABELS[name] for name in labels if name in _DEMO_LABELS), None)
     return IssueClassification(
-        issue_number=issue_number,
-        issue_type=IssueType.feature_request,
-        product_area="unknown",
-        severity=Severity.medium,
-        one_line_summary="[dry-run] Stub classification.",
-        confidence=1.0,
-        needs_review=False,
+        issue_number=issue["number"],
+        issue_type=issue_type or IssueType.question,
+        product_area=next((a for a, pattern in _DEMO_AREAS if pattern.search(title)), "other"),
+        severity=Severity.high if issue_type == IssueType.bug else Severity.medium,
+        one_line_summary=title,
+        # Unlabelled issues go to the review queue, as a low-confidence LLM answer would
+        confidence=0.9 if issue_type else 0.5,
+        needs_review=issue_type is None,
     )
 
 
 def classify_issue(issue: dict, dry_run: bool = False) -> IssueClassification:
     if dry_run:
-        return _stub(issue["number"])
+        return _stub(issue)
 
     payload = (
         f"Issue #{issue['number']}: {issue['title']}\n\n"
@@ -144,7 +169,7 @@ def classify_batch(
     batch_size=N  — N issues per call, ~N× fewer calls at similar total cost.
     """
     if dry_run:
-        return [_stub(issue["number"]) for issue in issues]
+        return [_stub(issue) for issue in issues]
 
     if batch_size <= 1:
         results = []

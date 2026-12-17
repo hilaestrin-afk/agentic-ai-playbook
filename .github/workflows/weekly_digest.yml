@@ -1,9 +1,7 @@
-name: Weekly Delivery Digest
+name: Delivery Digest
 
 on:
-  schedule:
-    - cron: "0 8 * * 1"  # Every Monday at 08:00 UTC
-  workflow_dispatch:      # Manual trigger
+  workflow_dispatch:  # Manual only: each run makes paid LLM calls
 
 permissions:
   contents: write
@@ -16,17 +14,37 @@ jobs:
         working-directory: product-ops-ai-workflows
 
     steps:
+      - name: Check for API key
+        id: key
+        working-directory: ${{ github.workspace }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            message="ANTHROPIC_API_KEY is not set, so no digest was generated. To try the tools without a key, run 'make demo' (see the README)."
+            echo "::notice title=Digest skipped::$message"
+            echo "### Digest skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.key.outputs.present == 'true'
         with:
           python-version: "3.11"
 
       - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
         run: pip install -e .
 
-      - name: Run weekly digest
+      - name: Run digest
         id: digest
+        if: steps.key.outputs.present == 'true'
         run: |
           ops digest --days 7 --refresh
           echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
@@ -37,6 +55,7 @@ jobs:
           MODEL: "claude-sonnet-4-6"
 
       - name: Commit digest output
+        if: steps.key.outputs.present == 'true'
         working-directory: ${{ github.workspace }}
         run: |
           git config user.name "github-actions[bot]"
@@ -46,5 +65,5 @@ jobs:
           cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.md" product-ops-ai-workflows/digests/
           cp "product-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.html" product-ops-ai-workflows/digests/
           git add "product-ops-ai-workflows/digests/digest_${digest_date}.md" "product-ops-ai-workflows/digests/digest_${digest_date}.html"
-          git diff --cached --quiet || git commit -m "chore: weekly delivery digest ${digest_date}"
+          git diff --cached --quiet || git commit -m "chore: delivery digest ${digest_date}"
           git push

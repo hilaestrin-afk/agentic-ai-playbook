@@ -41,7 +41,7 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
     monkeypatch.setattr(cli, "snapshot_exists", lambda: False)
     monkeypatch.setattr(cli, "fetch_pull_requests", fetch_pull_requests)
     monkeypatch.setattr(cli, "fetch_issues", lambda **kwargs: [])
-    monkeypatch.setattr(cli, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(cli, "DEMO_DIR", tmp_path)
 
     cli.run(days=7, dry_run=True)
 
@@ -52,6 +52,6 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
         days=27, hours=23, minutes=59
     )
     markdown = next(tmp_path.glob("digest_*.md")).read_text()
-    assert "**Window:** last 7 days" in markdown
+    assert "**Window:** 7 days to" in markdown
     assert "| PRs merged | 1 |" in markdown
     assert "| Throughput trend | 0.31× vs. 4-week avg |" in markdown

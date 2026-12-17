@@ -18,6 +18,21 @@ Three independent tools that share a common module for GitHub data fetching and 
 
 All example output was generated from the public GitHub activity of [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog). A snapshot of the fetched data is committed to `data/trufflehog_snapshot/` so the tools can run offline.
 
+## Try the demo (no API key)
+
+```bash
+pip install -e ".[dev]"
+make demo
+```
+
+This runs all three tools on the committed snapshot, with no network access and no cost. Reports are written to `demo_output/` (git-ignored).
+
+| Real in the demo | Placeholder in the demo |
+|------------------|-------------------------|
+| GitHub data, metrics, bottlenecks, PR filtering, clustering, scoring | Anything Claude would write or classify: simple rules fill in, and every report says so |
+
+Dates are measured from when the snapshot was taken, so the numbers don't change as it ages. For real Claude output, see the `examples/` folder in each tool.
+
 ## Setup
 
 ```bash
@@ -34,7 +49,7 @@ cp .env.example .env
 ops digest --days 7
 
 # Release notes between two tags
-ops release-notes --from v3.80 --to v3.81
+ops release-notes --from v3.99.9 --to v3.100.1
 
 # Feedback triage (open issues)
 ops triage
@@ -42,6 +57,13 @@ ops triage
 # Any command with --dry-run --offline: no API key or network needed
 ops digest --dry-run --offline
 ```
+
+## GitHub workflows
+
+- **CI** runs the tests and the no-key demo on every pull request and push to `main`.
+- **Delivery Digest** runs only when started by hand (Actions → Delivery Digest → Run workflow), because each run makes paid LLM calls. It fetches live data and commits the digest to `digests/`. Without an `ANTHROPIC_API_KEY` secret it skips with a notice and still passes.
+
+In a real team the digest would run on a weekly `schedule` trigger.
 
 ## Running tests
 
@@ -65,7 +87,7 @@ release_notes/    Tool 2: customer-facing + internal release notes
 feedback_triage/  Tool 3: issue classification + prioritized themes
 data/             Committed snapshot of real GitHub data
 tests/            pytest suite (deterministic logic + e2e offline/dry-run)
-.github/          CI workflow + weekly digest automation
+.github/          CI workflow + manually triggered digest
 ```
 
 ---
