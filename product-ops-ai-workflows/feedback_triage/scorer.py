@@ -25,19 +25,21 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _age_days(issue: dict) -> float:
+def _age_days(issue: dict, now: datetime) -> float:
     created = issue.get("created_at")
     if not created:
         return 0.0
     dt = datetime.fromisoformat(created.replace("Z", "+00:00"))
-    return (_now() - dt).total_seconds() / 86400
+    return (now - dt).total_seconds() / 86400
 
 
 def score_themes(
     themes: list[Theme],
     classifications: list[IssueClassification],
     issues: list[dict],
+    now: datetime | None = None,
 ) -> list[Theme]:
+    now = now or _now()
     if not themes:
         return themes
 
@@ -61,7 +63,7 @@ def score_themes(
         sev = sum(severities) / len(severities) if severities else 0.5
 
         # Recency: based on average age of issues in theme
-        ages = [_age_days(issue_by_number[n]) for n in theme.issue_numbers if n in issue_by_number]
+        ages = [_age_days(issue_by_number[n], now) for n in theme.issue_numbers if n in issue_by_number]
         avg_age = sum(ages) / len(ages) if ages else 30.0
         recency = 1.0 / (1.0 + avg_age / 30.0)
 

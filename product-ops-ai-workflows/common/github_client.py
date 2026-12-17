@@ -169,6 +169,17 @@ def _parse_dt(s: str | None) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def latest_activity(*item_lists: list[dict]) -> datetime:
+    """
+    Newest updated_at across the given items, or the current time if there are none.
+
+    Offline runs use this as "now", so a saved snapshot gives the same results
+    whenever it is run instead of looking emptier as it ages.
+    """
+    times = [_parse_dt(i["updated_at"]) for items in item_lists for i in items if i.get("updated_at")]
+    return max(times, default=datetime.now(timezone.utc))
+
+
 def snapshot_exists() -> bool:
     """True if the core snapshot files are all present."""
     return all(

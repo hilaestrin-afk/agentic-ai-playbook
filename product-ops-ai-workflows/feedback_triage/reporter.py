@@ -8,15 +8,20 @@ import csv
 import json
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Literal
 
 from pydantic import BaseModel
 
 from common import llm_client
-from common.config import PORTFOLIO_REPO_URL
+from common.config import DEMO_BANNER, PORTFOLIO_REPO_URL
 from .models import IssueClassification, Theme
 
 log = logging.getLogger(__name__)
+
+# Only the highest-scoring themes are sent to the LLM. Themes past this limit keep
+# the representative summary set by the clusterer and get no rationale.
+LLM_THEME_LIMIT = 20
+_NOT_GENERATED = "Not generated; see LLM generation warnings."
 
 # --- Theme summary generation ---
 
@@ -39,6 +44,17 @@ class _ThemeSummaryList(BaseModel):
     summaries: list[_ThemeSummaryItem]
 
 
+def _mark_generation_error(
+    theme: Theme,
+    field: Literal["theme_summary", "rationale"],
+    message: str,
+) -> Theme:
+    return theme.model_copy(update={
+        field: _NOT_GENERATED,
+        "generation_errors": [*theme.generation_errors, message],
+    })
+
+
 def generate_theme_summaries(
     themes: list[Theme],
     classifications: list[IssueClassification],
@@ -46,14 +62,15 @@ def generate_theme_summaries(
 ) -> list[Theme]:
     if dry_run or not themes:
         return [
-            t.model_copy(update={"theme_summary": "[dry-run] Stub theme summary."})
+            t.model_copy(update={"theme_summary": f"[dry-run] Issues like \"{t.theme_summary}\""})
             for t in themes
         ]
 
     cls_map: dict[int, IssueClassification] = {c.issue_number: c for c in classifications}
+    requested_themes = themes[:LLM_THEME_LIMIT]
 
     payload = []
-    for t in themes[:20]:
+    for t in requested_themes:
         issue_summaries = [
             cls_map[n].one_line_summary
             for n in t.issue_numbers
@@ -73,15 +90,45 @@ def generate_theme_summaries(
             schema=_ThemeSummaryList,
             max_tokens=2048,
         )
-        summary_map = {s.theme_id: s.theme_summary for s in result.summaries}
     except Exception as exc:
-        log.warning("Theme summary generation failed: %s", exc)
-        summary_map = {}
+        detail = f"Theme summary generation failed: {type(exc).__name__}: {exc}"
+        log.warning("%s", detail)
+        errors = {theme.theme_id: detail for theme in requested_themes}
+        summaries = {}
+    else:
+        errors: dict[str, str] = {}
+        summaries: dict[str, str] = {}
+        requested_ids = {theme.theme_id for theme in requested_themes}
+        for item in result.summaries:
+            if item.theme_id not in requested_ids:
+                log.warning("Ignoring summary for unexpected theme id %r", item.theme_id)
+                continue
+            if item.theme_id in summaries:
+                errors[item.theme_id] = (
+                    f"Theme summary generation returned duplicate entries for theme {item.theme_id}."
+                )
+                summaries.pop(item.theme_id, None)
+            elif not item.theme_summary.strip():
+                errors[item.theme_id] = (
+                    f"Theme summary generation returned an empty summary for theme {item.theme_id}."
+                )
+            elif item.theme_id not in errors:
+                summaries[item.theme_id] = item.theme_summary
 
-    return [
-        t.model_copy(update={"theme_summary": summary_map.get(t.theme_id, t.theme_summary)})
-        for t in themes
-    ]
+    updated = []
+    for theme in requested_themes:
+        if theme.theme_id in errors:
+            updated.append(_mark_generation_error(theme, "theme_summary", errors[theme.theme_id]))
+        elif theme.theme_id not in summaries:
+            updated.append(_mark_generation_error(
+                theme,
+                "theme_summary",
+                f"Theme summary generation returned no summary for theme {theme.theme_id}.",
+            ))
+        else:
+            updated.append(theme.model_copy(update={"theme_summary": summaries[theme.theme_id]}))
+
+    return updated + themes[LLM_THEME_LIMIT:]
 
 
 # --- Rationale generation ---
@@ -100,7 +147,21 @@ Return JSON: a list of objects with keys "theme_id" and "rationale".
 
 def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
     if dry_run or not themes:
-        return [t.model_copy(update={"rationale": "[dry-run] Stub rationale."}) for t in themes]
+        return [
+            t.model_copy(update={"rationale": (
+                f"[dry-run] Scored on reach ({t.unique_users} users), severity and recency."
+            )})
+            for t in themes
+        ]
+
+    requested_themes = themes[:LLM_THEME_LIMIT]
+    remaining_themes = themes[LLM_THEME_LIMIT:]
+    skipped = "Rationale generation skipped because its theme summary is unavailable."
+    eligible_themes = [theme for theme in requested_themes if not theme.generation_errors]
+    if not eligible_themes:
+        return [
+            _mark_generation_error(theme, "rationale", skipped) for theme in requested_themes
+        ] + remaining_themes
 
     payload = [
         {
@@ -111,7 +172,7 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             "score": t.score,
             "issue_count": len(t.issue_numbers),
         }
-        for t in themes[:20]
+        for t in eligible_themes
     ]
 
     try:
@@ -120,18 +181,70 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             messages=[{"role": "user", "content": json.dumps(payload, indent=2)}],
             max_tokens=2048,
         )
-        rationale_map: dict[str, str] = {}
-        parsed = json.loads(raw.strip().lstrip("```json").rstrip("```").strip())
-        for item in parsed:
-            rationale_map[item["theme_id"]] = item.get("rationale", "")
     except Exception as exc:
-        log.warning("Rationale generation failed: %s", exc)
-        rationale_map = {}
+        detail = f"Rationale generation failed: {type(exc).__name__}: {exc}"
+        log.warning("%s", detail)
+        errors = {theme.theme_id: detail for theme in eligible_themes}
+        rationales = {}
+    else:
+        text = raw.strip()
+        if text.startswith("```"):
+            lines = text.splitlines()
+            if lines and lines[-1].strip() == "```":
+                text = "\n".join(lines[1:-1]).strip()
+                if text.startswith("json"):
+                    text = text[4:].strip()
+        try:
+            parsed = json.loads(text)
+            if not isinstance(parsed, list):
+                raise ValueError("expected a JSON list of theme rationales")
+        except (json.JSONDecodeError, ValueError) as exc:
+            detail = f"Rationale response could not be parsed: {exc}"
+            log.warning("%s", detail)
+            errors = {theme.theme_id: detail for theme in eligible_themes}
+            rationales = {}
+        else:
+            expected_ids = {theme.theme_id for theme in eligible_themes}
+            errors = {}
+            rationales = {}
+            for index, item in enumerate(parsed):
+                if not isinstance(item, dict) or not isinstance(item.get("theme_id"), str):
+                    # Skip only this item. A theme left without a rationale is marked below.
+                    log.warning("Ignoring rationale item %d: no valid theme_id", index + 1)
+                    continue
+                theme_id = item["theme_id"]
+                if theme_id not in expected_ids:
+                    log.warning("Ignoring rationale for unexpected theme id %r", theme_id)
+                    continue
+                rationale = item.get("rationale")
+                if not isinstance(rationale, str) or not rationale.strip():
+                    errors[theme_id] = (
+                        f"Rationale generation returned an empty rationale for theme {theme_id}."
+                    )
+                elif theme_id in rationales:
+                    rationales.pop(theme_id, None)
+                    errors[theme_id] = (
+                        f"Rationale generation returned duplicate entries for theme {theme_id}."
+                    )
+                elif theme_id not in errors:
+                    rationales[theme_id] = rationale
 
-    return [
-        t.model_copy(update={"rationale": rationale_map.get(t.theme_id, "")})
-        for t in themes
-    ]
+    updated = []
+    for theme in requested_themes:
+        if theme.generation_errors:
+            updated.append(_mark_generation_error(theme, "rationale", skipped))
+        elif theme.theme_id in errors:
+            updated.append(_mark_generation_error(theme, "rationale", errors[theme.theme_id]))
+        elif theme.theme_id not in rationales:
+            updated.append(_mark_generation_error(
+                theme,
+                "rationale",
+                f"Rationale generation returned no rationale for theme {theme.theme_id}.",
+            ))
+        else:
+            updated.append(theme.model_copy(update={"rationale": rationales[theme.theme_id]}))
+
+    return updated + remaining_themes
 
 
 # --- Report writing ---
@@ -141,6 +254,7 @@ def write_reports(
     classifications: list[IssueClassification],
     issues: list[dict],
     out_dir: Path,
+    dry_run: bool = False,
 ) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -149,17 +263,35 @@ def write_reports(
 
     issue_by_number = {i["number"]: i for i in issues}
     needs_review = [c for c in classifications if c.needs_review]
+    generation_warnings = [
+        (theme.label, error)
+        for theme in themes
+        for error in theme.generation_errors
+    ]
 
     # --- Markdown ---
     lines = [
         "# Feedback Triage Report\n",
         "> **Data source:** trufflesecurity/trufflehog (public GitHub)  ",
         f"> Generated by [product-ops-ai-workflows]({PORTFOLIO_REPO_URL}) (portfolio project)\n",
+        *([DEMO_BANNER] if dry_run else []),
         f"**Issues classified:** {len(classifications)}  ",
         f"**Themes identified:** {len(themes)}  ",
         f"**Flagged for review:** {len(needs_review)}\n",
-        "## Prioritized Themes\n",
     ]
+    if generation_warnings:
+        lines += [
+            "\n> **LLM GENERATION INCOMPLETE:** Some summaries or rationales were not generated; see the per-theme details below.\n",
+            "## LLM Generation Warnings\n",
+        ]
+        lines.extend(f"- **{label}:** {error}" for label, error in generation_warnings)
+        lines.append("")
+    lines.append("## Prioritized Themes\n")
+    if any(not theme.rationale for theme in themes[LLM_THEME_LIMIT:]):
+        lines.append(
+            f"_Only the top {LLM_THEME_LIMIT} of {len(themes)} themes are sent to the LLM for a summary "
+            "and rationale. The rest show the summary of one representative issue._\n"
+        )
 
     for rank, theme in enumerate(themes, 1):
         issue_links = ", ".join(
@@ -203,7 +335,7 @@ def write_reports(
     with csv_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=[
             "rank", "theme_id", "label", "issue_count", "unique_users",
-            "score", "theme_summary", "rationale", "issue_numbers",
+            "score", "theme_summary", "rationale", "generation_errors", "issue_numbers",
         ])
         writer.writeheader()
         for rank, theme in enumerate(themes, 1):
@@ -216,6 +348,7 @@ def write_reports(
                 "score": theme.score,
                 "theme_summary": theme.theme_summary,
                 "rationale": theme.rationale,
+                "generation_errors": "; ".join(theme.generation_errors),
                 "issue_numbers": ";".join(str(n) for n in theme.issue_numbers),
             })
     log.info("Triage CSV → %s", csv_path)

@@ -21,3 +21,6 @@ htmlcov/
 
 # macOS
 .DS_Store
+
+# Output of --dry-run demo
+demo_output/

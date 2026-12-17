@@ -29,15 +29,15 @@ These are **AI-assisted workflows** — deterministic pipelines with LLM steps f
 
 ## Try the dry-run demo
 
-No API key needed — runs entirely on the committed data snapshot:
+No API key or network access needed. This runs all three tools on the committed data snapshot:
 
 ```bash
 cd product-ops-ai-workflows
 pip install -e ".[dev]"
-ops digest --dry-run --offline
+make demo
 ```
 
-Replace `digest` with `release-notes --from v3.99.9 --to v3.100.1` or `triage` for the other tools.
+Reports are written to `product-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above show the real thing.
 
 ## References that would need updating if the repo is renamed
 

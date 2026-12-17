@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
 
 from common import llm_client
 from .models import DigestNarrative
@@ -32,12 +31,32 @@ Rules:
 - For awaiting-review bottlenecks, use "days_since_last_activity", not "days_open", when describing how long a PR has been waiting."""
 
 
-def _stub() -> DigestNarrative:
+def _stub(
+    metrics: WeekMetrics,
+    bottlenecks: list[PrBottleneck],
+    reviewer_loads: list[ReviewerLoad],
+    merged_prs: list[dict],
+    days: int,
+) -> DigestNarrative:
+    """Rule-based text for --dry-run, built from the same numbers the LLM would get."""
+    moved = f"{metrics.prs_merged} PRs merged in the last {days} days"
+    if merged_prs:
+        moved += f", including \"{merged_prs[0]['title']}\" ({merged_prs[0]['html_url']})"
+    risk = f"{metrics.stale_prs} stale open PRs and {metrics.aging_open_bugs} aging open bugs"
+    if bottlenecks:
+        risk += f"; the oldest blocked PR has been open {bottlenecks[0]['days_open']} days ({bottlenecks[0]['url']})"
+    decision = "No reviewer has assigned reviews waiting"
+    if reviewer_loads:
+        top = reviewer_loads[0]
+        decision = f"Whether to rebalance reviews: {top['login']} has the most assigned ({top['assigned_reviews']})"
     return DigestNarrative(
-        what_moved="[dry-run] Stub: several PRs merged this week.",
-        at_risk="[dry-run] Stub: some PRs are waiting on review.",
-        needs_decision="[dry-run] Stub: no blocking decisions identified.",
-        one_line_summary="[dry-run] Weekly digest stub.",
+        what_moved=f"[dry-run] {moved}.",
+        at_risk=f"[dry-run] {risk}.",
+        needs_decision=f"[dry-run] {decision}.",
+        one_line_summary=(
+            f"[dry-run] {metrics.prs_merged} PRs merged, {metrics.stale_prs} stale PRs, "
+            f"{metrics.aging_open_bugs} aging bugs."
+        ),
     )
 
 
@@ -47,6 +66,7 @@ def _build_payload(
     reviewer_loads: list[ReviewerLoad],
     merged_prs: list[dict],
     days: int,
+    report_date: str,
 ) -> dict:
     trend = metrics.throughput_trend
     direction = "above" if trend >= 1.0 else "below"
@@ -60,7 +80,7 @@ def _build_payload(
 
     return {
         "window_days": days,
-        "report_date": date.today().isoformat(),
+        "report_date": report_date,
         "metrics": {
             "prs_merged": metrics.prs_merged,
             "throughput": (
@@ -95,12 +115,13 @@ def write_narrative(
     reviewer_loads: list[ReviewerLoad],
     merged_prs: list[dict],
     days: int,
+    report_date: str,
     dry_run: bool = False,
 ) -> DigestNarrative:
     if dry_run:
-        return _stub()
+        return _stub(metrics, bottlenecks, reviewer_loads, merged_prs, days)
 
-    payload = _build_payload(metrics, bottlenecks, reviewer_loads, merged_prs, days)
+    payload = _build_payload(metrics, bottlenecks, reviewer_loads, merged_prs, days, report_date)
 
     narrative = llm_client.call_structured(
         system=_SYSTEM,

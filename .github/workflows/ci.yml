@@ -27,3 +27,6 @@ jobs:
         env:
           ANTHROPIC_API_KEY: "ci-stub-key"
           GITHUB_REPO: "trufflesecurity/trufflehog"
+
+      - name: Run the demo with no API key
+        run: make demo

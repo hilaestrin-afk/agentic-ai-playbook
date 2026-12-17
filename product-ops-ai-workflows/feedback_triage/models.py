@@ -43,3 +43,7 @@ class Theme(BaseModel):
     )
     score: float = Field(description="Priority score (frequency × severity × recency).")
     rationale: str = Field(default="", description="LLM-written rationale for this theme's priority.")
+    generation_errors: list[str] = Field(
+        default_factory=list,
+        description="LLM generation failures or omissions that should be visible in reports.",
+    )
