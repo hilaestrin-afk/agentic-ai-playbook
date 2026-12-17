@@ -7,7 +7,7 @@ All fetched pages are written to SNAPSHOT_DIR so reruns are fast and
 import json
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,8 @@ from .config import GITHUB_TOKEN, GITHUB_REPO, SNAPSHOT_DIR
 log = logging.getLogger(__name__)
 
 _BASE = "https://api.github.com"
+# GitHub's docs and API use both spellings for a PR going back to draft
+DRAFT_EVENTS = ("ready_for_review", "convert_to_draft", "converted_to_draft")
 _HEADERS = {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -151,17 +153,58 @@ def fetch_issue_comments(issue_number: int, offline: bool = False) -> list[dict]
     return items
 
 
-def fetch_pr_reviews(pr_number: int, offline: bool = False) -> list[dict]:
-    """Reviews on one PR. Offline, returns [] if none were saved for it."""
-    cache_key = f"reviews_{pr_number}"
+def fetch_review_history(prs: list[dict], offline: bool = False) -> dict[str, dict]:
+    """
+    Real review history per PR number: submitted reviews and draft/ready changes.
+
+    A PR is missing from the result when its history isn't saved or can't be
+    fetched, which is different from having history with no reviews in it.
+    """
+    path = _cache_path("pr_reviews")
+    saved: dict[str, dict] = json.loads(path.read_text()) if path.exists() else {}
     if offline:
-        cached = _load_cache(cache_key)
-        return cached or []
+        return saved
 
     owner, repo = GITHUB_REPO.split("/")
-    items = _get_pages(f"/repos/{owner}/{repo}/pulls/{pr_number}/reviews")
-    _save_cache(cache_key, items)
-    return items
+    fetched: dict[str, dict] = {}
+    for pr in prs:
+        number = pr["number"]
+        try:
+            reviews = _get_pages(f"/repos/{owner}/{repo}/pulls/{number}/reviews")
+            events = _get_pages(f"/repos/{owner}/{repo}/issues/{number}/events")
+        except httpx.HTTPError as exc:
+            log.warning("No review history for #%d: %s", number, exc)
+            continue
+        fetched[str(number)] = {
+            "reviews": [
+                {
+                    "user": {k: (r.get("user") or {}).get(k) for k in ("login", "type")},
+                    "state": r.get("state"),
+                    "submitted_at": r.get("submitted_at"),
+                }
+                for r in reviews
+            ],
+            "draft_events": [
+                {"event": e["event"], "created_at": e["created_at"]}
+                for e in events
+                if e.get("event") in DRAFT_EVENTS
+            ],
+        }
+    path.write_text(json.dumps({**saved, **fetched}, indent=2))
+    log.info("Cached review history for %d PRs → %s", len(fetched), path)
+    return fetched
+
+
+def fetch_snapshot_reviews(days: int = 7) -> None:
+    """Add review history for PRs merged in the last `days` days of the saved snapshot."""
+    closed = fetch_pull_requests(offline=True, state="closed")
+    now = latest_activity(
+        closed, fetch_pull_requests(offline=True, state="open"), fetch_issues(offline=True)
+    )
+    cutoff = now - timedelta(days=days)
+    fetch_review_history(
+        [p for p in closed if p.get("merged_at") and _parse_dt(p["merged_at"]) >= cutoff]
+    )
 
 
 def _parse_dt(s: str | None) -> datetime:
@@ -191,7 +234,6 @@ def snapshot_exists() -> bool:
 
 def fetch_snapshot(days: int = 90) -> None:
     """Pull and cache all data needed by all three tools."""
-    from datetime import timedelta
     since = datetime.now(timezone.utc) - timedelta(days=days)
     log.info("Fetching full snapshot (last %d days)…", days)
     fetch_issues(state="open")
@@ -199,6 +241,7 @@ def fetch_snapshot(days: int = 90) -> None:
     fetch_pull_requests(state="closed", since=since)
     fetch_pull_requests(state="open")
     fetch_releases()
+    fetch_snapshot_reviews()
     log.info("Snapshot complete → %s", SNAPSHOT_DIR)
 
 
@@ -207,7 +250,14 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     ap = argparse.ArgumentParser()
     ap.add_argument("--fetch-snapshot", action="store_true")
+    ap.add_argument(
+        "--fetch-reviews",
+        action="store_true",
+        help="Only add review history for the saved snapshot's last 7 days; leaves other data as is",
+    )
     ap.add_argument("--days", type=int, default=90)
     args = ap.parse_args()
     if args.fetch_snapshot:
         fetch_snapshot(args.days)
+    elif args.fetch_reviews:
+        fetch_snapshot_reviews()

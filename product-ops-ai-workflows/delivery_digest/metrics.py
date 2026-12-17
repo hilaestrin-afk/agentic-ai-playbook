@@ -23,32 +23,39 @@ def _now() -> datetime:
 class WeekMetrics(NamedTuple):
     prs_merged: int
     median_cycle_hours: float | None  # open → merge
-    median_time_to_first_review_hours: float | None  # None if no review timestamps
+    median_time_to_first_review_hours: float | None  # ready → first human review
     stale_prs: int           # open, no activity for 7+ days
     aging_open_bugs: int     # open issues labelled bug, older than 14 days
     throughput_trend: float  # ratio vs. 4-week average (1.0 = same, >1 = faster)
     reviewed_prs: int = 0    # merged PRs the first-review median is based on
+    prs_with_review_data: int = 0  # merged PRs whose review history we have
 
 
-def first_review_at(pr: dict, reviews: list[dict]) -> str | None:
+def review_wait_hours(pr: dict, history: dict) -> float | None:
     """
-    When someone other than the author first submitted a review, or None.
+    Hours from when a PR was ready for review to its first human review, or None.
 
-    Skips bots, unsubmitted (pending) reviews and reviews left after the merge.
+    Ready means opened, or marked ready if the PR started as a draft. Reviews by
+    bots or the author, and reviews before it was ready or after the merge, don't count.
     """
+    ready = _dt(pr["created_at"])
+    draft_events = sorted(history["draft_events"], key=lambda e: _dt(e["created_at"]))
+    # If the first draft change is "ready", the PR must have started as a draft
+    if draft_events and draft_events[0]["event"] == "ready_for_review":
+        ready = _dt(draft_events[0]["created_at"])
+
     author = (pr.get("user") or {}).get("login")
     merged = _dt(pr.get("merged_at"))
-    times = []
-    for review in reviews:
-        user = review.get("user") or {}
-        login = user.get("login")
-        submitted = review.get("submitted_at")
-        if not submitted or user.get("type") == "Bot" or (login and login == author):
-            continue
-        if merged and _dt(submitted) > merged:
-            continue
-        times.append(submitted)
-    return min(times, key=_dt, default=None)
+    times = [
+        submitted
+        for r in history["reviews"]
+        if (submitted := _dt(r.get("submitted_at")))  # pending reviews have no timestamp
+        and r["user"]["type"] != "Bot"
+        and (r["user"]["login"] is None or r["user"]["login"] != author)
+        and submitted >= ready
+        and (merged is None or submitted <= merged)
+    ]
+    return (min(times) - ready).total_seconds() / 3600 if times else None
 
 
 def compute_metrics(
@@ -56,6 +63,7 @@ def compute_metrics(
     issues: list[dict],
     days: int = 7,
     now: datetime | None = None,
+    review_history: dict[str, dict] | None = None,
 ) -> WeekMetrics:
     now = now or _now()
     cutoff = now - timedelta(days=days)
@@ -75,15 +83,10 @@ def compute_metrics(
         if created and merged:
             cycle_hours.append((merged - created).total_seconds() / 3600)
 
-    # --- Time to first review: created_at → first submitted review ---
-    # delivery_digest.cli adds _first_review_at from the GitHub reviews API. PRs without
-    # it are left out; no other timestamp (such as updated_at) stands in for a review.
-    review_hours: list[float] = []
-    for p in merged_this_week:
-        created = _dt(p.get("created_at"))
-        first_review = _dt(p.get("_first_review_at"))
-        if created and first_review:
-            review_hours.append((first_review - created).total_seconds() / 3600)
+    # --- Time to first review: real review timestamps only, never updated_at ---
+    with_history = [p for p in merged_this_week if str(p["number"]) in (review_history or {})]
+    waits = [review_wait_hours(p, review_history[str(p["number"])]) for p in with_history]
+    review_hours = [w for w in waits if w is not None]
 
     # --- Stale open PRs ---
     stale_cutoff = now - timedelta(days=7)
@@ -118,4 +121,5 @@ def compute_metrics(
         aging_open_bugs=aging_bugs,
         throughput_trend=round(trend, 2),
         reviewed_prs=len(review_hours),
+        prs_with_review_data=len(with_history),
     )

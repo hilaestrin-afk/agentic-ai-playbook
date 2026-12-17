@@ -31,7 +31,7 @@ This runs all three tools on the committed snapshot, with no network access and 
 |------------------|-------------------------|
 | GitHub data, metrics, bottlenecks, PR filtering, clustering, scoring | Anything Claude would write or classify: simple rules fill in, and every report says so |
 
-Dates are measured from when the snapshot was taken, so the numbers don't change as it ages. The snapshot has no PR review data, so the demo digest leaves out time to first review. For real Claude output, see the `examples/` folder in each tool.
+Dates are measured from when the snapshot was taken, so the numbers don't change as it ages. For real Claude output, see the `examples/` folder in each tool.
 
 ## Setup
 

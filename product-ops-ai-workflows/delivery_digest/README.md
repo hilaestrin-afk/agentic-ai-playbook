@@ -41,9 +41,9 @@ GitHub API (PRs + Issues + Reviews)
 
 The LLM receives only pre-computed numbers and a list of PR titles/links. It cannot see raw code or invent metrics.
 
-**Time to first review** is the median time from opening a PR to the first review submitted by someone other than the author, using timestamps from GitHub's reviews API. Bots, pending reviews and reviews left after the merge don't count. The digest shows how many merged PRs the median is based on. If there are no review timestamps, the row is left out; nothing is estimated from other dates.
+**Time to first review** runs from when a PR was opened, or marked ready if it started as a draft, to the first review's `submitted_at` in GitHub's PR reviews API. Reviews by bots or the PR's author don't count, nor do reviews left before the PR was ready or after it merged. The digest shows the median and how many merged PRs it covers. Without review data it says "unavailable"; no other date is used instead.
 
-The committed snapshot has no review data, so the demo digest omits this metric. The 3 December example was generated before reviews were fetched and shows it as "n/a". A live run (`ops digest --refresh`) fetches reviews.
+The saved snapshot has real review history for PRs merged in its last 7 days (`python -m common.github_client --fetch-reviews`). The 3 December example was generated before this was added, so it shows "n/a".
 
 ---
 

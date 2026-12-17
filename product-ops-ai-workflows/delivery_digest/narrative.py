@@ -83,7 +83,7 @@ def _build_payload(
     if metrics.median_time_to_first_review_hours is not None:
         review_metrics = {
             "median_time_to_first_review_hours": metrics.median_time_to_first_review_hours,
-            "prs_with_a_review_on_record": metrics.reviewed_prs,
+            "prs_in_first_review_median": metrics.reviewed_prs,
         }
 
     return {

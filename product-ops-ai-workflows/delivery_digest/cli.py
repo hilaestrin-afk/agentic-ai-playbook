@@ -4,17 +4,15 @@ import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import httpx
-
 from common.config import DEMO_BANNER, DEMO_DIR, GITHUB_REPO, PORTFOLIO_REPO_URL
 from common.github_client import (
     fetch_issues,
-    fetch_pr_reviews,
     fetch_pull_requests,
+    fetch_review_history,
     latest_activity,
     snapshot_exists,
 )
-from .metrics import compute_metrics, first_review_at
+from .metrics import compute_metrics
 from .bottlenecks import find_bottlenecks, reviewer_load
 from .narrative import write_narrative
 from .charts import render_html
@@ -24,15 +22,16 @@ log = logging.getLogger(__name__)
 OUT_DIR = Path(__file__).parent / "examples"
 
 
-def _add_first_reviews(prs: list[dict], offline: bool) -> None:
-    """Set _first_review_at on each PR that has a real review timestamp."""
-    for pr in prs:
-        try:
-            reviews = fetch_pr_reviews(pr["number"], offline=offline)
-        except httpx.HTTPError as exc:
-            log.warning("Could not fetch reviews for #%d, leaving it out: %s", pr["number"], exc)
-            continue
-        pr["_first_review_at"] = first_review_at(pr, reviews)
+def _first_review_row(m) -> str:
+    label = "Median time to first review"
+    if not m.prs_with_review_data:
+        return f"| {label} | unavailable (no review data) |"
+    if m.median_time_to_first_review_hours is None:
+        return f"| {label} | n/a (no qualifying reviews) |"
+    return (
+        f"| {label} ({m.reviewed_prs} of {m.prs_merged} merged PRs) "
+        f"| {m.median_time_to_first_review_hours:.1f} h |"
+    )
 
 
 def run(days: int = 7, dry_run: bool = False, offline: bool = False, refresh: bool = False) -> None:
@@ -63,10 +62,10 @@ def run(days: int = 7, dry_run: bool = False, offline: bool = False, refresh: bo
         if p.get("merged_at") and
         datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")) >= report_since
     ]
-    _add_first_reviews(merged_this_week, offline=offline)
+    review_history = fetch_review_history(merged_this_week, offline=offline)
 
     log.info("Computing metrics…")
-    m = compute_metrics(all_prs, issues, days=days, now=now)
+    m = compute_metrics(all_prs, issues, days=days, now=now, review_history=review_history)
     log.info(
         "PRs merged: %d | median cycle: %s h | stale: %d | trend: %.2f×",
         m.prs_merged,
@@ -112,13 +111,6 @@ def _write_markdown(
 ) -> None:
     trend_str = f"{m.throughput_trend:.2f}× vs. 4-week avg"
     cycle_str = f"{m.median_cycle_hours:.1f} h" if m.median_cycle_hours else "n/a"
-    # Left out, not estimated, when there are no review timestamps
-    review_rows = []
-    if m.median_time_to_first_review_hours is not None:
-        review_rows = [
-            f"| Median time to first review ({m.reviewed_prs} of {m.prs_merged} merged PRs "
-            f"had a review on record) | {m.median_time_to_first_review_hours:.1f} h |"
-        ]
 
     needs_review_banner = (
         "\n> **NEEDS REVIEW:** Narrative flagged — contains numbers not found in "
@@ -142,7 +134,7 @@ def _write_markdown(
         f"|--------|-------|",
         f"| PRs merged | {m.prs_merged} |",
         f"| Median cycle time | {cycle_str} |",
-        *review_rows,
+        _first_review_row(m),
         f"| Stale open PRs (7+ days no activity) | {m.stale_prs} |",
         f"| Aging open bugs (14+ days) | {m.aging_open_bugs} |",
         f"| Throughput trend | {trend_str} |\n",

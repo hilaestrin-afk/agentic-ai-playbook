@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-import httpx
-
 from delivery_digest import cli
 from delivery_digest.metrics import WeekMetrics
 from delivery_digest.narrative import _build_payload
@@ -45,7 +43,7 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
     monkeypatch.setattr(cli, "snapshot_exists", lambda: False)
     monkeypatch.setattr(cli, "fetch_pull_requests", fetch_pull_requests)
     monkeypatch.setattr(cli, "fetch_issues", lambda **kwargs: [])
-    monkeypatch.setattr(cli, "fetch_pr_reviews", lambda number, offline: [])
+    monkeypatch.setattr(cli, "fetch_review_history", lambda prs, offline: {})
     monkeypatch.setattr(cli, "DEMO_DIR", tmp_path)
 
     cli.run(days=7, dry_run=True)
@@ -62,40 +60,39 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
     assert "| Throughput trend | 0.31× vs. 4-week avg |" in markdown
 
 
-def _run_with_reviews(tmp_path, monkeypatch, fetch_pr_reviews) -> str:
-    now = datetime.now(timezone.utc)
-    closed = [_pr(number, now - timedelta(days=1)) for number in (1, 2)]
+def _run_with_history(tmp_path, monkeypatch, history: dict) -> str:
+    merged = datetime.now(timezone.utc) - timedelta(days=1)
+    closed = [_pr(number, merged) for number in (1, 2)]  # opened 2 h before the merge
     monkeypatch.setattr(cli, "snapshot_exists", lambda: False)
     monkeypatch.setattr(
         cli, "fetch_pull_requests", lambda **kw: closed if kw["state"] == "closed" else []
     )
     monkeypatch.setattr(cli, "fetch_issues", lambda **kwargs: [])
-    monkeypatch.setattr(cli, "fetch_pr_reviews", fetch_pr_reviews)
+    monkeypatch.setattr(cli, "fetch_review_history", lambda prs, offline: history)
     monkeypatch.setattr(cli, "DEMO_DIR", tmp_path)
     cli.run(days=7, dry_run=True)
     return next(tmp_path.glob("digest_*.md")).read_text()
 
 
 def test_digest_shows_time_to_first_review_and_its_coverage(tmp_path, monkeypatch):
-    def fetch_pr_reviews(number, offline):
-        if number == 2:
-            raise httpx.ConnectError("boom")  # one failed fetch must not stop the digest
-        opened = datetime.now(timezone.utc) - timedelta(days=1, hours=2)
-        submitted = (opened + timedelta(hours=1)).isoformat()
-        return [{"user": {"login": "reviewer", "type": "User"}, "submitted_at": submitted}]
-
-    markdown = _run_with_reviews(tmp_path, monkeypatch, fetch_pr_reviews)
-
-    assert (
-        "| Median time to first review (1 of 2 merged PRs had a review on record) | 1.0 h |"
-        in markdown
+    submitted = (datetime.now(timezone.utc) - timedelta(days=1, hours=1)).isoformat()
+    review = {"user": {"login": "reviewer", "type": "User"}, "submitted_at": submitted}
+    markdown = _run_with_history(
+        tmp_path, monkeypatch, {"1": {"reviews": [review], "draft_events": []}}
     )
+    assert "| Median time to first review (1 of 2 merged PRs) | 1.0 h |" in markdown
 
 
-def test_digest_leaves_out_time_to_first_review_without_review_data(tmp_path, monkeypatch):
-    markdown = _run_with_reviews(tmp_path, monkeypatch, lambda number, offline: [])
-    assert "| PRs merged | 2 |" in markdown
-    assert "first review" not in markdown
+def test_digest_says_unavailable_without_review_data(tmp_path, monkeypatch):
+    markdown = _run_with_history(tmp_path, monkeypatch, {})
+    assert "| Median time to first review | unavailable (no review data) |" in markdown
+
+
+def test_digest_separates_no_reviews_from_no_data(tmp_path, monkeypatch):
+    markdown = _run_with_history(
+        tmp_path, monkeypatch, {"1": {"reviews": [], "draft_events": []}}
+    )
+    assert "| Median time to first review | n/a (no qualifying reviews) |" in markdown
 
 
 def test_llm_payload_mentions_first_review_only_when_measured():
@@ -106,4 +103,4 @@ def test_llm_payload_mentions_first_review_only_when_measured():
     metrics = metrics._replace(median_time_to_first_review_hours=1.5, reviewed_prs=1)
     measured = _build_payload(metrics, [], [], [], 7, "2026-01-01")["metrics"]
     assert measured["median_time_to_first_review_hours"] == 1.5
-    assert measured["prs_with_a_review_on_record"] == 1
+    assert measured["prs_in_first_review_median"] == 1

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from tests.factories import make_pr, make_issue
-from delivery_digest.metrics import compute_metrics, first_review_at
+from delivery_digest.metrics import compute_metrics, review_wait_hours
 
 
 def _now():
@@ -136,38 +136,66 @@ def _review(login: str, submitted_at: datetime | None, user_type: str = "User") 
     }
 
 
-def test_first_review_ignores_author_bots_pending_and_post_merge_reviews():
-    opened = _now() - timedelta(hours=10)
-    merged = opened + timedelta(hours=8)
-    pr = make_pr(created_at=opened, merged_at=merged, user_login="author")
-    first_real = opened + timedelta(hours=5)
+def _history(reviews=(), draft_events=()) -> dict:
+    return {
+        "reviews": list(reviews),
+        "draft_events": [{"event": e, "created_at": t.isoformat()} for e, t in draft_events],
+    }
+
+
+_OPENED = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def _at(hours: float) -> datetime:
+    return _OPENED + timedelta(hours=hours)
+
+
+def test_review_wait_ignores_bots_author_pending_and_post_merge_reviews():
+    pr = make_pr(created_at=_OPENED, merged_at=_at(8), user_login="author")
     ignored = [
-        _review("author", opened + timedelta(hours=1)),
-        _review("ci-bot", opened + timedelta(hours=2), user_type="Bot"),
+        _review("author", _at(1)),
+        _review("ci-bot", _at(2), user_type="Bot"),
         _review("drafting", None),
-        _review("late", merged + timedelta(hours=1)),
+        _review("late", _at(9)),
     ]
     # Out of order on purpose: the earliest must win, not the first listed
-    real = [_review("second", opened + timedelta(hours=6)), _review("first", first_real)]
+    real = [_review("second", _at(6)), _review("first", _at(5))]
 
-    assert first_review_at(pr, ignored + real) == first_real.isoformat()
-    assert first_review_at(pr, ignored) is None
+    assert review_wait_hours(pr, _history(ignored + real)) == pytest.approx(5)
+    assert review_wait_hours(pr, _history(ignored)) is None
 
 
-def test_time_to_first_review_uses_only_prs_with_a_real_review():
+def test_review_wait_starts_when_a_draft_is_marked_ready():
+    pr = make_pr(created_at=_OPENED, merged_at=_at(20))
+    reviews = [_review("early", _at(2)), _review("reviewer", _at(13))]
+    history = _history(reviews, [("ready_for_review", _at(10))])
+    assert review_wait_hours(pr, history) == pytest.approx(3)
+
+
+def test_review_wait_starts_at_open_when_pr_became_a_draft_later():
+    pr = make_pr(created_at=_OPENED, merged_at=_at(20))
+    history = _history(
+        [_review("reviewer", _at(2))],
+        [("ready_for_review", _at(10)), ("convert_to_draft", _at(5))],
+    )
+    assert review_wait_hours(pr, history) == pytest.approx(2)
+
+
+def test_time_to_first_review_median_counts_only_reviewed_prs():
     opened = _now() - timedelta(hours=10)
-    prs = [make_pr(number=n, created_at=opened, merged_at=_now()) for n in (1, 2, 3)]
-    prs[0]["_first_review_at"] = (opened + timedelta(hours=2)).isoformat()
-    prs[1]["_first_review_at"] = (opened + timedelta(hours=4)).isoformat()
-
-    m = compute_metrics(prs, [], days=7)
-
-    assert m.median_time_to_first_review_hours == pytest.approx(3.0)
-    assert m.reviewed_prs == 2
+    prs = [make_pr(number=n, created_at=opened, merged_at=_now()) for n in (1, 2, 3, 4)]
+    history = {
+        "1": _history([_review("a", opened + timedelta(hours=2))]),
+        "2": _history([_review("a", opened + timedelta(hours=4))]),
+        "3": _history(),  # history known, no review; PR 4 has no history at all
+    }
+    m = compute_metrics(prs, [], days=7, review_history=history)
+    assert m.median_time_to_first_review_hours == pytest.approx(3)
+    assert (m.reviewed_prs, m.prs_with_review_data) == (2, 3)
 
 
 def test_updated_at_never_stands_in_for_a_review():
     pr = make_pr(merged_at=_now(), updated_at=_now())
     m = compute_metrics([pr], [], days=7)
     assert m.median_time_to_first_review_hours is None
-    assert m.reviewed_prs == 0
+    assert m.prs_with_review_data == 0
