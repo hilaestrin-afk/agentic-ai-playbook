@@ -6,7 +6,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
 @click.group()
 def cli() -> None:
-    """Product Ops AI Workflows — ops <command> --help for details."""
+    """Engineering Ops AI Workflows — ops <command> --help for details."""
 
 
 @cli.command("digest")

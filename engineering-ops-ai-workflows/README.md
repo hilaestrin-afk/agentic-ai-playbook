@@ -1,4 +1,4 @@
-# Product Ops AI Workflows
+# Engineering Ops AI Workflows
 
 [![CI](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml/badge.svg)](https://github.com/hilaestrin-afk/engineering-ops-ai-workflows/actions/workflows/ci.yml)
 
