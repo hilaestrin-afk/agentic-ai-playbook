@@ -152,6 +152,7 @@ def fetch_issue_comments(issue_number: int, offline: bool = False) -> list[dict]
 
 
 def fetch_pr_reviews(pr_number: int, offline: bool = False) -> list[dict]:
+    """Reviews on one PR. Offline, returns [] if none were saved for it."""
     cache_key = f"reviews_{pr_number}"
     if offline:
         cached = _load_cache(cache_key)

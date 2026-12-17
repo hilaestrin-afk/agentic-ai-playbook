@@ -78,6 +78,14 @@ def _build_payload(
         for p in merged_prs[:20]
     ]
 
+    # Only mentioned when real review timestamps exist
+    review_metrics = {}
+    if metrics.median_time_to_first_review_hours is not None:
+        review_metrics = {
+            "median_time_to_first_review_hours": metrics.median_time_to_first_review_hours,
+            "prs_with_a_review_on_record": metrics.reviewed_prs,
+        }
+
     return {
         "window_days": days,
         "report_date": report_date,
@@ -89,7 +97,7 @@ def _build_payload(
             ),
             "throughput_direction": direction,
             "median_cycle_hours": metrics.median_cycle_hours,
-            "median_time_to_first_review_hours": metrics.median_time_to_first_review_hours,
+            **review_metrics,
             "stale_open_prs": metrics.stale_prs,
             "aging_open_bugs": metrics.aging_open_bugs,
         },

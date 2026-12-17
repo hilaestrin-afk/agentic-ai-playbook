@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from tests.factories import make_pr, make_issue
-from delivery_digest.metrics import compute_metrics
+from delivery_digest.metrics import compute_metrics, first_review_at
 
 
 def _now():
@@ -127,3 +127,47 @@ def test_throughput_stale_snapshot_regression():
     # 4-week total = 40 PRs → avg = 10/week; this week = 8 → trend ≈ 0.80
     assert m_good.prs_merged == 8
     assert m_good.throughput_trend < 1.5  # well below the spurious 4.0
+
+
+def _review(login: str, submitted_at: datetime | None, user_type: str = "User") -> dict:
+    return {
+        "user": {"login": login, "type": user_type},
+        "submitted_at": submitted_at.isoformat() if submitted_at else None,
+    }
+
+
+def test_first_review_ignores_author_bots_pending_and_post_merge_reviews():
+    opened = _now() - timedelta(hours=10)
+    merged = opened + timedelta(hours=8)
+    pr = make_pr(created_at=opened, merged_at=merged, user_login="author")
+    first_real = opened + timedelta(hours=5)
+    ignored = [
+        _review("author", opened + timedelta(hours=1)),
+        _review("ci-bot", opened + timedelta(hours=2), user_type="Bot"),
+        _review("drafting", None),
+        _review("late", merged + timedelta(hours=1)),
+    ]
+    # Out of order on purpose: the earliest must win, not the first listed
+    real = [_review("second", opened + timedelta(hours=6)), _review("first", first_real)]
+
+    assert first_review_at(pr, ignored + real) == first_real.isoformat()
+    assert first_review_at(pr, ignored) is None
+
+
+def test_time_to_first_review_uses_only_prs_with_a_real_review():
+    opened = _now() - timedelta(hours=10)
+    prs = [make_pr(number=n, created_at=opened, merged_at=_now()) for n in (1, 2, 3)]
+    prs[0]["_first_review_at"] = (opened + timedelta(hours=2)).isoformat()
+    prs[1]["_first_review_at"] = (opened + timedelta(hours=4)).isoformat()
+
+    m = compute_metrics(prs, [], days=7)
+
+    assert m.median_time_to_first_review_hours == pytest.approx(3.0)
+    assert m.reviewed_prs == 2
+
+
+def test_updated_at_never_stands_in_for_a_review():
+    pr = make_pr(merged_at=_now(), updated_at=_now())
+    m = compute_metrics([pr], [], days=7)
+    assert m.median_time_to_first_review_hours is None
+    assert m.reviewed_prs == 0

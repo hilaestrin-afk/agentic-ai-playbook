@@ -23,10 +23,32 @@ def _now() -> datetime:
 class WeekMetrics(NamedTuple):
     prs_merged: int
     median_cycle_hours: float | None  # open → merge
-    median_time_to_first_review_hours: float | None
+    median_time_to_first_review_hours: float | None  # None if no review timestamps
     stale_prs: int           # open, no activity for 7+ days
     aging_open_bugs: int     # open issues labelled bug, older than 14 days
     throughput_trend: float  # ratio vs. 4-week average (1.0 = same, >1 = faster)
+    reviewed_prs: int = 0    # merged PRs the first-review median is based on
+
+
+def first_review_at(pr: dict, reviews: list[dict]) -> str | None:
+    """
+    When someone other than the author first submitted a review, or None.
+
+    Skips bots, unsubmitted (pending) reviews and reviews left after the merge.
+    """
+    author = (pr.get("user") or {}).get("login")
+    merged = _dt(pr.get("merged_at"))
+    times = []
+    for review in reviews:
+        user = review.get("user") or {}
+        login = user.get("login")
+        submitted = review.get("submitted_at")
+        if not submitted or user.get("type") == "Bot" or (login and login == author):
+            continue
+        if merged and _dt(submitted) > merged:
+            continue
+        times.append(submitted)
+    return min(times, key=_dt, default=None)
 
 
 def compute_metrics(
@@ -53,13 +75,13 @@ def compute_metrics(
         if created and merged:
             cycle_hours.append((merged - created).total_seconds() / 3600)
 
-    # --- Time to first review (approximated by first review_requested → first comment/review) ---
-    # We use updated_at as a proxy when review data isn't pre-fetched.
-    # delivery_digest.cli pre-fetches reviews; here we accept an optional field.
+    # --- Time to first review: created_at → first submitted review ---
+    # delivery_digest.cli adds _first_review_at from the GitHub reviews API. PRs without
+    # it are left out; no other timestamp (such as updated_at) stands in for a review.
     review_hours: list[float] = []
     for p in merged_this_week:
         created = _dt(p.get("created_at"))
-        first_review = _dt(p.get("_first_review_at"))  # injected by cli if available
+        first_review = _dt(p.get("_first_review_at"))
         if created and first_review:
             review_hours.append((first_review - created).total_seconds() / 3600)
 
@@ -95,4 +117,5 @@ def compute_metrics(
         stale_prs=stale_prs,
         aging_open_bugs=aging_bugs,
         throughput_trend=round(trend, 2),
+        reviewed_prs=len(review_hours),
     )
