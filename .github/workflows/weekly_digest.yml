@@ -1,7 +1,12 @@
 name: Delivery Digest
 
 on:
-  workflow_dispatch:  # Manual only: each run makes paid LLM calls
+  workflow_dispatch:  # Manual only: a run without dry_run makes paid LLM calls
+    inputs:
+      dry_run:
+        description: "Dry run: fetch live data and build the digest without AI (no key, no cost). The digest is attached to the run, not committed."
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -19,8 +24,9 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
+          if [ "$DRY_RUN" = "true" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -43,27 +49,40 @@ jobs:
         run: pip install -e .
 
       - name: Run digest
-        id: digest
         if: steps.key.outputs.present == 'true'
-        run: |
-          ops digest --days 7 --refresh
-          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+        run: ops digest --days 7 --refresh ${{ inputs.dry_run && '--dry-run' || '' }}
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # --dry-run never calls the AI
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: "trufflesecurity/trufflehog"
           MODEL: "claude-sonnet-4-6"
 
+      - name: Attach dry-run digest to the run
+        if: steps.key.outputs.present == 'true' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-dry-run
+          path: engineering-ops-ai-workflows/demo_output/digest_*
+          if-no-files-found: error
+
       - name: Commit digest output
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && !inputs.dry_run
         working-directory: ${{ github.workspace }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Take the files this run wrote, new or changed, instead of working out the
+          # date again: a run that crosses midnight UTC would look for the wrong day.
+          written=$(git status --porcelain --untracked-files=all -- 'engineering-ops-ai-workflows/delivery_digest/examples/digest_*' | cut -c4-)
+          if [ -z "$written" ]; then
+            echo "::error::The digest run wrote no files"
+            exit 1
+          fi
           mkdir -p engineering-ops-ai-workflows/digests
-          digest_date="${{ steps.digest.outputs.date }}"
-          cp "engineering-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.md" engineering-ops-ai-workflows/digests/
-          cp "engineering-ops-ai-workflows/delivery_digest/examples/digest_${digest_date}.html" engineering-ops-ai-workflows/digests/
-          git add "engineering-ops-ai-workflows/digests/digest_${digest_date}.md" "engineering-ops-ai-workflows/digests/digest_${digest_date}.html"
+          for file in $written; do
+            cp "$file" engineering-ops-ai-workflows/digests/
+            git add "engineering-ops-ai-workflows/digests/$(basename "$file")"
+          done
+          digest_date=$(basename "$(echo "$written" | head -1)" | sed -E 's/^digest_([0-9-]+)\..*/\1/')
           git diff --cached --quiet || git commit -m "chore: delivery digest ${digest_date}"
           git push

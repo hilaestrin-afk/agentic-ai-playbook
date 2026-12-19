@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from common.config import DEMO_BANNER, DEMO_DIR, GITHUB_REPO, PORTFOLIO_REPO_URL
+from common.markdown import md_text
 from common.github_client import (
     fetch_issues,
     fetch_pull_requests,
@@ -173,7 +174,7 @@ def _write_markdown(
     ]
 
     for p in merged_prs[:30]:
-        lines.append(f"- [{p['title']}]({p['html_url']}) (#{p['number']})")
+        lines.append(f"- [{md_text(p['title'])}]({p['html_url']}) (#{p['number']})")
 
     if not merged_prs:
         lines.append("_No PRs merged in this window._")
@@ -186,7 +187,7 @@ def _write_markdown(
         lines.append("| PR | Title | Days open | Reason |")
         lines.append("|-----|-------|-----------|--------|")
         for b in bottlenecks[:15]:
-            lines.append(f"| [#{b['number']}]({b['url']}) | {b['title'][:60]} | {b['days_open']} | {b['reason']} |")
+            lines.append(f"| [#{b['number']}]({b['url']}) | {md_text(b['title'][:60])} | {b['days_open']} | {b['reason']} |")
     else:
         lines.append("_No bottlenecks detected._")
 

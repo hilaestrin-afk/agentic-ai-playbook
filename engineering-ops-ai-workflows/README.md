@@ -65,7 +65,7 @@ ops digest --dry-run --offline
 ## GitHub workflows
 
 - **CI** runs the tests and the no-key demo on every pull request and push to `main`.
-- **Delivery Digest** runs only when started by hand (Actions → Delivery Digest → Run workflow), because each run makes paid LLM calls. It fetches live data and commits the digest to `digests/`. Without an `ANTHROPIC_API_KEY` secret it skips with a notice and still passes.
+- **Delivery Digest** runs only when started by hand (Actions → Delivery Digest → Run workflow). The **dry run** box is ticked by default: the run fetches live data, builds the digest without AI (no key, no cost) and attaches it to the run. Untick it for a real run, which makes paid LLM calls and commits the digest to `digests/`; without an `ANTHROPIC_API_KEY` secret that run skips with a notice and still passes.
 
 In a real team the digest would run on a weekly `schedule` trigger.
 

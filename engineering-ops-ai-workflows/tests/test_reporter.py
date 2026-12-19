@@ -25,6 +25,9 @@ def test_summary_failure_is_visible_in_markdown_and_csv(tmp_path, monkeypatch):
         raise RuntimeError("API rate limit exceeded")
 
     monkeypatch.setattr(reporter.llm_client, "call_structured", fail_summary)
+    monkeypatch.setattr(
+        reporter.llm_client, "call", lambda **kwargs: '[{"theme_id":"theme-1","rationale":"Wide reach."}]'
+    )
 
     summarized = reporter.generate_theme_summaries([theme], [])
     updated = reporter.add_rationale(summarized)
@@ -37,10 +40,10 @@ def test_summary_failure_is_visible_in_markdown_and_csv(tmp_path, monkeypatch):
     with csv_path.open(newline="") as stream:
         row = next(csv.DictReader(stream))
     assert "Theme summary generation failed" in row["generation_errors"]
-    assert "Rationale generation skipped" in row["generation_errors"]
+    assert row["rationale"] == "Wide reach."
 
 
-def test_missing_summary_skips_rationale_for_that_theme(monkeypatch):
+def test_missing_summary_still_gets_a_rationale_from_its_counts(monkeypatch):
     themes = [_theme("one"), _theme("two")]
     monkeypatch.setattr(
         reporter.llm_client,
@@ -55,15 +58,19 @@ def test_missing_summary_skips_rationale_for_that_theme(monkeypatch):
     assert summarized[1].theme_summary == "Not generated; see LLM generation warnings."
     assert "no summary" in summarized[1].generation_errors[0]
 
-    monkeypatch.setattr(
-        reporter.llm_client,
-        "call",
-        lambda **kwargs: '[{"theme_id":"one","rationale":"High impact."}]',
-    )
+    sent = {}
+
+    def rationale(**kwargs):
+        sent["payload"] = json.loads(kwargs["messages"][0]["content"])
+        return '[{"theme_id":"one","rationale":"High impact."},{"theme_id":"two","rationale":"Few users."}]'
+
+    monkeypatch.setattr(reporter.llm_client, "call", rationale)
     updated = reporter.add_rationale(summarized)
-    assert updated[0].rationale == "High impact."
-    assert updated[1].rationale == "Not generated; see LLM generation warnings."
-    assert "summary is unavailable" in updated[1].generation_errors[-1]
+    assert [t.rationale for t in updated] == ["High impact.", "Few users."]
+    # The missing summary is left out of the request, not sent as placeholder text
+    assert sent["payload"][0]["theme_summary"] == "Shared pain"
+    assert "theme_summary" not in sent["payload"][1]
+    assert len(updated[1].generation_errors) == 1  # only the summary error
 
 
 def test_missing_rationale_is_marked_for_that_theme(monkeypatch):
@@ -286,3 +293,74 @@ def test_escalated_theme_is_marked_in_markdown_and_csv(tmp_path):
     with csv_path.open(newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert [(r["escalated"], r["critical_issues"]) for r in rows] == [("True", "1"), ("False", "")]
+
+
+def test_failed_summary_call_keeps_all_top_rationales(monkeypatch):
+    limit = reporter.LLM_THEME_LIMIT
+    themes = [_theme(f"t{i}") for i in range(limit)]
+
+    def fail_summary(**kwargs):
+        raise RuntimeError("API rate limit exceeded")
+
+    monkeypatch.setattr(reporter.llm_client, "call_structured", fail_summary)
+    monkeypatch.setattr(reporter.llm_client, "call", lambda **kwargs: json.dumps(
+        [{"theme_id": t.theme_id, "rationale": "Kept."} for t in themes]
+    ))
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+
+    assert all(t.rationale == "Kept." for t in updated)
+    assert all(t.theme_summary == reporter._NOT_GENERATED for t in updated)
+
+
+@pytest.mark.parametrize("reply", [
+    '```json [{"theme_id":"one","rationale":"Kept."}]```',
+    '```[{"theme_id":"one","rationale":"Kept."}]```',
+    '```JSON\n[{"theme_id":"one","rationale":"Kept."}]\n```',
+    '```json\n[{"theme_id":"one","rationale":"Kept."}]\n```',
+    '[{"theme_id":"one","rationale":"Kept."}]',
+])
+def test_rationale_reply_is_read_with_or_without_a_code_fence(monkeypatch, reply):
+    themes = [_theme("one")]
+    _stub_llm(monkeypatch, themes, [])
+    monkeypatch.setattr(reporter.llm_client, "call", lambda **kwargs: reply)
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+
+    assert updated[0].rationale == "Kept."
+    assert not updated[0].generation_errors
+
+
+def test_long_error_is_shortened_and_listed_once(tmp_path, monkeypatch):
+    themes = [_theme(f"t{i}") for i in range(5)]
+    long_error = "validation failed\n" + "field required\n" * 40
+
+    def fail(**kwargs):
+        raise ValueError(long_error)
+
+    monkeypatch.setattr(reporter.llm_client, "call_structured", fail)
+    monkeypatch.setattr(reporter.llm_client, "call", fail)
+
+    updated = reporter.add_rationale(reporter.generate_theme_summaries(themes, []))
+    md_path, _ = reporter.write_reports(updated, [], [], tmp_path)
+    markdown = md_path.read_text()
+
+    warnings = markdown.split("## LLM Generation Warnings")[1].split("## Prioritized")[0]
+    lines = [line for line in warnings.splitlines() if line.startswith("- ")]
+    assert len(lines) == 2  # one for the summaries, one for the rationales
+    assert all(line.endswith("(5 themes)") for line in lines)
+    assert all(len(line) < reporter._ERROR_LIMIT + 60 for line in lines)
+    assert "ValueError: validation failed field required" in lines[0]
+    assert "…" in lines[0]
+
+
+def test_titles_cannot_break_the_review_table(tmp_path):
+    from feedback_triage.models import IssueClassification, IssueType, Severity
+    flagged = IssueClassification(
+        issue_number=7, issue_type=IssueType.bug, product_area="cli", severity=Severity.low,
+        one_line_summary="x", confidence=0.2, needs_review=True,
+    )
+    issue = {"number": 7, "title": "Crash | when [x]", "html_url": "https://example.com/7"}
+    md_path, _ = reporter.write_reports([], [flagged], [issue], tmp_path)
+    row = next(l for l in md_path.read_text().splitlines() if l.startswith("| [#7]"))
+    assert r"Crash \| when \[x\]" in row
