@@ -133,3 +133,20 @@ def test_jaccard_disjoint():
     a = _keywords("apples oranges bananas")
     b = _keywords("dogs cats birds fish")
     assert _jaccard(a, b) == 0.0
+
+
+def test_areas_differing_only_in_case_or_spacing_form_one_theme():
+    cls = [_cls(1, area="Login"), _cls(2, area="login"), _cls(3, area=" Login "), _cls(4, area="Login")]
+    issues = [make_issue(i) for i in [1, 2, 3, 4]]
+    themes = cluster(cls, issues)
+    assert len(themes) == 1
+    assert themes[0].issue_numbers == [1, 2, 3, 4]
+    assert themes[0].label == "Login — bug"  # the spelling used most
+
+
+def test_theme_ids_are_unique():
+    cls = [_cls(1, area="Login"), _cls(2, area="login"), _cls(3, area="Detectors"),
+           _cls(4, area="detectors", itype=IssueType.feature_request)]
+    themes = cluster(cls, [make_issue(i) for i in [1, 2, 3, 4]])
+    ids = [t.theme_id for t in themes]
+    assert len(ids) == len(set(ids)) == 3

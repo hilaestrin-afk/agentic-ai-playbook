@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from .models import IssueClassification, Theme
 
@@ -44,8 +44,12 @@ def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(union) if union else 0.0
 
 
+def _area_key(area: str) -> str:
+    return " ".join(area.split()).casefold()
+
+
 def _theme_id(itype: str, area: str, sub_idx: int = 0) -> str:
-    raw = f"{itype}:{area.lower()}:{sub_idx}"
+    raw = f"{itype}:{_area_key(area)}:{sub_idx}"
     return hashlib.md5(raw.encode()).hexdigest()[:8]
 
 
@@ -95,14 +99,17 @@ def cluster(
     }
     title_by_number: dict[int, str] = {i["number"]: i.get("title", "") for i in issues}
 
-    # Step 1: group by (issue_type, product_area)
+    # Step 1: group by (issue_type, product_area). Areas are free text from the
+    # classifier, so "Login" and "login " are the same area: one theme, one ID.
     groups: dict[tuple, list[IssueClassification]] = defaultdict(list)
     for c in classifications:
         if not c.needs_review:
-            groups[(c.issue_type, c.product_area)].append(c)
+            groups[(c.issue_type, _area_key(c.product_area))].append(c)
 
     themes: list[Theme] = []
-    for (itype, area), items in groups.items():
+    for (itype, area_key), items in groups.items():
+        # Label with the spelling used most (the first seen on a tie)
+        area = Counter(c.product_area.strip() for c in items).most_common(1)[0][0]
         # Step 2: split large groups
         if len(items) > max_theme_size:
             sub_groups = _sub_cluster(items, threshold=jaccard_threshold)
@@ -112,7 +119,7 @@ def cluster(
         for sub_idx, sub_items in enumerate(sub_groups):
             users = {user_by_number.get(c.issue_number, "unknown") for c in sub_items}
             representative = max(sub_items, key=lambda c: c.confidence)
-            tid = _theme_id(itype, area, sub_idx)
+            tid = _theme_id(itype, area_key, sub_idx)
 
             if len(sub_groups) > 1:
                 top_kws = _top_keywords(sub_items, n=3)

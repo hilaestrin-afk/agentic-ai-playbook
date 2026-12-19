@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 from common import llm_client
 from common.config import DEMO_BANNER, PORTFOLIO_REPO_URL
+from common.markdown import md_text as _md
 from .models import IssueClassification, Theme
 
 log = logging.getLogger(__name__)
@@ -22,6 +24,20 @@ log = logging.getLogger(__name__)
 # the representative summary set by the clusterer and get no rationale.
 LLM_THEME_LIMIT = 20
 _NOT_GENERATED = "Not generated; see LLM generation warnings."
+_ERROR_LIMIT = 160  # characters of an error message shown in the report; the log has it all
+_FENCED = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S | re.I)
+
+
+def _short_error(exc: Exception) -> str:
+    """One line, cut to a readable length: some errors span many lines."""
+    text = " ".join(f"{type(exc).__name__}: {exc}".split())
+    return text if len(text) <= _ERROR_LIMIT else text[: _ERROR_LIMIT - 1] + "…"
+
+
+def _strip_fence(text: str) -> str:
+    """Remove a Markdown code fence around a reply, on one line or several."""
+    match = _FENCED.match(text.strip())
+    return match[1] if match else text.strip()
 
 # --- Theme summary generation ---
 
@@ -91,8 +107,8 @@ def generate_theme_summaries(
             max_tokens=2048,
         )
     except Exception as exc:
-        detail = f"Theme summary generation failed: {type(exc).__name__}: {exc}"
-        log.warning("%s", detail)
+        log.warning("Theme summary generation failed", exc_info=True)
+        detail = f"Theme summary generation failed: {_short_error(exc)}"
         errors = {theme.theme_id: detail for theme in requested_themes}
         summaries = {}
     else:
@@ -155,27 +171,23 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             for t in themes
         ]
 
+    # A rationale rests on the theme's counts, so a missing summary doesn't stop it:
+    # the theme is sent without one.
     requested_themes = themes[:LLM_THEME_LIMIT]
     remaining_themes = themes[LLM_THEME_LIMIT:]
-    skipped = "Rationale generation skipped because its theme summary is unavailable."
-    eligible_themes = [theme for theme in requested_themes if not theme.generation_errors]
-    if not eligible_themes:
-        return [
-            _mark_generation_error(theme, "rationale", skipped) for theme in requested_themes
-        ] + remaining_themes
 
     payload = [
         {
             "theme_id": t.theme_id,
             "label": t.label,
-            "theme_summary": t.theme_summary,
+            **({"theme_summary": t.theme_summary} if t.theme_summary != _NOT_GENERATED else {}),
             "unique_users": t.unique_users,
             "score": t.score,
             "issue_count": len(t.issue_numbers),
             "escalated": t.escalated,
             "critical_issue_count": len(t.critical_issues),
         }
-        for t in eligible_themes
+        for t in requested_themes
     ]
 
     try:
@@ -185,29 +197,23 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             max_tokens=2048,
         )
     except Exception as exc:
-        detail = f"Rationale generation failed: {type(exc).__name__}: {exc}"
-        log.warning("%s", detail)
-        errors = {theme.theme_id: detail for theme in eligible_themes}
+        log.warning("Rationale generation failed", exc_info=True)
+        detail = f"Rationale generation failed: {_short_error(exc)}"
+        errors = {theme.theme_id: detail for theme in requested_themes}
         rationales = {}
     else:
-        text = raw.strip()
-        if text.startswith("```"):
-            lines = text.splitlines()
-            if lines and lines[-1].strip() == "```":
-                text = "\n".join(lines[1:-1]).strip()
-                if text.startswith("json"):
-                    text = text[4:].strip()
+        text = _strip_fence(raw)
         try:
             parsed = json.loads(text)
             if not isinstance(parsed, list):
                 raise ValueError("expected a JSON list of theme rationales")
         except (json.JSONDecodeError, ValueError) as exc:
-            detail = f"Rationale response could not be parsed: {exc}"
-            log.warning("%s", detail)
-            errors = {theme.theme_id: detail for theme in eligible_themes}
+            log.warning("Rationale response could not be parsed: %s", exc)
+            detail = f"Rationale response could not be parsed: {_short_error(exc)}"
+            errors = {theme.theme_id: detail for theme in requested_themes}
             rationales = {}
         else:
-            expected_ids = {theme.theme_id for theme in eligible_themes}
+            expected_ids = {theme.theme_id for theme in requested_themes}
             errors = {}
             rationales = {}
             for index, item in enumerate(parsed):
@@ -234,9 +240,7 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
 
     updated = []
     for theme in requested_themes:
-        if theme.generation_errors:
-            updated.append(_mark_generation_error(theme, "rationale", skipped))
-        elif theme.theme_id in errors:
+        if theme.theme_id in errors:
             updated.append(_mark_generation_error(theme, "rationale", errors[theme.theme_id]))
         elif theme.theme_id not in rationales:
             updated.append(_mark_generation_error(
@@ -266,11 +270,11 @@ def write_reports(
 
     issue_by_number = {i["number"]: i for i in issues}
     needs_review = [c for c in classifications if c.needs_review]
-    generation_warnings = [
-        (theme.label, error)
-        for theme in themes
-        for error in theme.generation_errors
-    ]
+    # One line per distinct error: a failed call gives the same error to every theme
+    generation_warnings: dict[str, list[str]] = {}
+    for theme in themes:
+        for error in theme.generation_errors:
+            generation_warnings.setdefault(error, []).append(theme.label)
 
     # --- Markdown ---
     lines = [
@@ -287,7 +291,11 @@ def write_reports(
             "\n> **LLM GENERATION INCOMPLETE:** Some summaries or rationales were not generated; see the per-theme details below.\n",
             "## LLM Generation Warnings\n",
         ]
-        lines.extend(f"- **{label}:** {error}" for label, error in generation_warnings)
+        for error, labels in generation_warnings.items():
+            if len(labels) == 1:
+                lines.append(f"- **{_md(labels[0])}:** {_md(error)}")
+            else:
+                lines.append(f"- {_md(error)} ({len(labels)} themes)")
         lines.append("")
     lines.append("## Prioritized Themes\n")
     escalated = [theme for theme in themes if theme.escalated]
@@ -324,7 +332,7 @@ def write_reports(
             f"**Theme summary:** {theme.theme_summary}  ",
         ]
         if theme.top_issue_titles:
-            titles_md = "; ".join(f'"{t}"' for t in theme.top_issue_titles[:3])
+            titles_md = "; ".join(f'"{_md(t)}"' for t in theme.top_issue_titles[:3])
             lines.append(f"**Example issues:** {titles_md}  ")
         lines.append(f"**Issues:** {issue_links}{more}  ")
         if theme.rationale:
@@ -342,7 +350,7 @@ def write_reports(
         for c in needs_review[:30]:
             issue = issue_by_number.get(c.issue_number, {})
             url = issue.get("html_url", "#")
-            title = issue.get("title", c.one_line_summary)[:60]
+            title = _md(issue.get("title", c.one_line_summary)[:60])
             reason = "low confidence" if c.confidence < 0.7 else "ambiguous"
             lines.append(f"| [#{c.issue_number}]({url}) | {title} | {reason} |")
 

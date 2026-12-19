@@ -25,11 +25,12 @@ DEMO_BANNER = (
     "AI-written text and classifications; the source data is real.\n"
 )
 
-# Pricing per million tokens (input / output) — update if model changes
+# Pricing per million tokens (input / output), from
+# https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-19)
 _PRICING: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-6": (3.00, 15.00),
-    "claude-opus-4-7": (15.00, 75.00),
-    "claude-haiku-4-5-20251001": (0.80, 4.00),
+    "claude-opus-4-7": (5.00, 25.00),
+    "claude-haiku-4-5-20251001": (1.00, 5.00),
 }
 
 def cost_estimate(model: str, input_tokens: int, output_tokens: int) -> float:

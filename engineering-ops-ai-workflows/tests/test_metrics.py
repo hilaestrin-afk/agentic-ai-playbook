@@ -115,6 +115,17 @@ def test_trend_for_a_short_window_uses_its_daily_rate():
     assert m.throughput_trend == pytest.approx(2.0)
 
 
+def test_week_with_no_merges_keeps_the_real_four_week_average():
+    # Nothing merged in the last 7 days, 12 merged 8 to 26 days ago: the average is
+    # 3 a week, not 0, and the trend is 0x
+    older = _merged(100, [24 * (8 + 2 * i) for i in range(10)] + [24 * 26, 24 * 27])
+    m = compute_metrics(older, [], days=7, now=_NOW)
+    assert m.prs_merged == 0
+    assert m.merged_per_week == 0.0
+    assert m.baseline_per_week == pytest.approx(3.0)
+    assert m.throughput_trend == 0.0
+
+
 def test_no_prs_returns_safe_defaults():
     m = compute_metrics([], [], days=7)
     assert m.prs_merged == 0

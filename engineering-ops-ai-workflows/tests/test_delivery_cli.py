@@ -163,3 +163,31 @@ def test_llm_is_told_when_counts_are_minimums():
     )
     assert cut_off["metrics"]["stale_open_prs"] == "at least 167"
     assert cut_off["data_limits"]
+
+
+def test_titles_cannot_break_the_digest_tables_or_links(tmp_path, monkeypatch):
+    merged = datetime.now(timezone.utc) - timedelta(days=1)
+    tricky = {**_pr(1, merged), "title": "Fix [WIP] a | b *not bold* <br>\nnext"}
+    stale = {
+        **_pr(2, merged - timedelta(days=30)),
+        "state": "open", "merged_at": None, "title": "Open | stale [draft]",
+        "requested_reviewers": [], "draft": False,
+    }
+    monkeypatch.setattr(cli, "snapshot_exists", lambda: False)
+    monkeypatch.setattr(
+        cli, "fetch_pull_requests", lambda **kw: [tricky] if kw["state"] == "closed" else [stale]
+    )
+    monkeypatch.setattr(cli, "fetch_issues", lambda **kwargs: [])
+    monkeypatch.setattr(cli, "fetch_review_history", lambda prs, offline: {})
+    monkeypatch.setattr(cli, "DEMO_DIR", tmp_path)
+    cli.run(days=7, dry_run=True)
+    markdown = next(tmp_path.glob("digest_*.md")).read_text()
+
+    assert (
+        r"- [Fix \[WIP\] a \| b \*not bold\* \<br\> next]"
+        "(https://github.com/example/repo/pull/1) (#1)"
+    ) in markdown
+    row = next(line for line in markdown.splitlines() if line.startswith("| [#2]"))
+    assert r"Open \| stale \[draft\]" in row
+    # Four cells: an escaped "|" doesn't start a new one
+    assert len(row.replace(r"\|", "").strip("|").split("|")) == 4

@@ -28,7 +28,8 @@ GitHub API (open issues + comments)
         │
         ▼
 [ clusterer.py ]  ← deterministic
-  Groups by (type, product_area)
+  Groups by (type, product_area); areas differing only
+  in capitals or spacing are one theme
   Counts unique users per theme
         │
         ▼
@@ -40,7 +41,9 @@ GitHub API (open issues + comments)
         ▼
 [ reporter.py ]  ← LLM summaries + rationales
   Adds 1-2 sentence summaries and rationale per theme
-  Partial failures are marked in the report and CSV
+  A failed summary doesn't stop the rationale
+  Partial failures are marked in the report and CSV,
+  one short line per distinct error
         │
         ▼
   triage_report.md  (prioritized themes + review queue)
