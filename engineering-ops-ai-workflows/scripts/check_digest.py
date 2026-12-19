@@ -1,7 +1,7 @@
 """
 Recount the numbers in a delivery digest from the saved GitHub data.
 
-    python scripts/check_digest.py                 # every digest in delivery_digest/examples
+    python scripts/check_digest.py                 # every example, each against the snapshot of its date
     python scripts/check_digest.py path/to/digest.md --data path/to/snapshot
 
 This deliberately imports nothing from delivery_digest: sharing its code would
@@ -312,14 +312,24 @@ def check(path: Path, source: dict) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Recount a digest's numbers from saved data.")
     parser.add_argument("digests", nargs="*", type=Path)
-    parser.add_argument("--data", type=Path, default=ROOT / "data" / "trufflehog_snapshot")
+    parser.add_argument(
+        "--data",
+        type=Path,
+        help="saved data to recount from (default: data/trufflehog_snapshot_<digest date> "
+        "if it exists, else data/trufflehog_snapshot)",
+    )
     args = parser.parse_args()
 
     paths = args.digests or sorted((ROOT / "delivery_digest" / "examples").glob("digest_*.md"))
     if not paths:
         parser.error("no digests found")
-    source = load(args.data)
-    return 0 if all([check(path, source) for path in paths]) else 1
+    return 0 if all([check(path, load(args.data or data_for(path))) for path in paths]) else 1
+
+
+def data_for(digest_path: Path) -> Path:
+    """The snapshot saved for this digest's date, or the default one."""
+    dated = ROOT / "data" / f"trufflehog_snapshot_{digest_path.stem.removeprefix('digest_')}"
+    return dated if dated.is_dir() else ROOT / "data" / "trufflehog_snapshot"
 
 
 if __name__ == "__main__":

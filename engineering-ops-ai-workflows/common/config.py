@@ -13,7 +13,9 @@ PORTFOLIO_REPO_URL: str = os.environ.get(
 )
 
 ROOT = Path(__file__).parent.parent
-SNAPSHOT_DIR = ROOT / "data" / "trufflehog_snapshot"
+# Where fetched data is saved and offline runs read from. Set SNAPSHOT_DIR to keep a
+# second snapshot (a relative path is read from the project folder).
+SNAPSHOT_DIR = ROOT / os.environ.get("SNAPSHOT_DIR", "data/trufflehog_snapshot")
 SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
 # --dry-run writes here (git-ignored) so a demo never overwrites the real examples

@@ -24,6 +24,14 @@ def test_committed_example_matches_the_saved_data():
     assert "8 of 8 checks match" in result.stdout
 
 
+def test_each_example_is_recounted_from_the_snapshot_of_its_date():
+    """With no --data, the 19 December example must be read against its own snapshot."""
+    result = _check(ROOT / "delivery_digest" / "examples" / "digest_2026-12-19.md")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "as of 2026-12-19" in result.stdout
+    assert "9 of 9 checks match" in result.stdout
+
+
 @pytest.mark.parametrize("right, wrong, flagged", [
     ("| PRs merged | 8 |", "| PRs merged | 9 |", "PRs merged"),
     ("| Median cycle time | 21.5 h |", "| Median cycle time | 12.5 h |", "Median cycle time"),

@@ -47,7 +47,7 @@ The LLM receives only pre-computed numbers and a list of PR titles/links. It can
 
 **Pending Review Requests** counts, per person, the open PRs where GitHub lists them as a requested reviewer. It's a rough sign of review load, not the load itself: it doesn't weigh PR size or complexity, leaves out reviews nobody requested, and GitHub drops a person from the list once they submit a review. Digests before 19 December called this table "Reviewer Load".
 
-The saved snapshot has real review history for PRs merged in its last 7 days (`python -m common.github_client --fetch-reviews`). The 3 December example was generated before this was added, so it shows "n/a".
+The saved snapshot has real review history for PRs merged in its last 7 days (`python -m common.github_client --fetch-reviews`). The 3 December example was generated before this was added, so it shows "n/a". The 19 December example has review history for all 11 PRs it counts as merged.
 
 ---
 
@@ -55,7 +55,8 @@ The saved snapshot has real review history for PRs merged in its last 7 days (`p
 
 See [`examples/`](examples/) — generated from real trufflehog GitHub data.
 
-The 3 December example was made when the tool fetched at most 200 open PRs, so its stale PR, bottleneck and reviewer figures are too low. The tool now fetches them all, and says so in the digest if saved data looks cut off.
+- **19 December (current):** fetched live from GitHub, then rebuilt from the saved data in `data/trufflehog_snapshot_2026-12-19/` so anyone gets the same report. No API key was used, so the summary lines are rule-based (marked `[dry-run]`); every number, table and link comes from the data.
+- **3 December (kept as a found-and-fixed example):** made when the tool fetched at most 200 open PRs, while GitHub showed 354 open, so its stale PR, bottleneck and reviewer figures are too low. The tool now fetches them all, and says so in the digest if saved data looks cut off.
 
 To recount a digest's numbers from the saved data, without using the digest's own code:
 
