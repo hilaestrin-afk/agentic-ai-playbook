@@ -51,6 +51,8 @@ The saved snapshot has real review history for PRs merged in its last 7 days (`p
 
 ---
 
+**Times and time zones:** the 7-day window is the 7 × 24 hours before the run, in UTC, and the digest says so with hours ("Window: 7 days, 2026-12-12 16:05 to 2026-12-19 16:05 UTC"). A date alone would leave a reader in Tel Aviv and one in New York with different weeks. The date in the title and file name is the UTC date of the run. Digests made before this change give only the date, and the recount script then finds the hour by searching that day.
+
 ## 3. Real sample output
 
 See [`examples/`](examples/) — generated from real trufflehog GitHub data.

@@ -45,6 +45,8 @@ def table_rows(text: str, heading: str) -> list[list[str]]:
 def read_digest(text: str) -> dict:
     date = re.search(r"^# Weekly Delivery Digest — (\d{4}-\d\d-\d\d)", text, re.M)
     days = re.search(r"\*\*Window:\*\* (?:last )?(\d+) days", text)
+    # Newer digests give the window's exact end, e.g. "to 2026-12-19 16:05 UTC"
+    end = re.search(r"\*\*Window:\*\* \d+ days, .* to (\d{4}-\d\d-\d\d \d\d:\d\d) UTC", text)
     metrics = dict(table_rows(text, "Metrics"))
     if not (date and days and metrics):
         raise ValueError("not a delivery digest: date, window or metrics table missing")
@@ -56,6 +58,7 @@ def read_digest(text: str) -> dict:
     return {
         "date": datetime.fromisoformat(date[1]).replace(tzinfo=timezone.utc),
         "days": int(days[1]),
+        "end": datetime.fromisoformat(end[1]).replace(tzinfo=timezone.utc) if end else None,
         "metrics": metrics,
         "merged": re.findall(r"\(#(\d+)\)$", merged[1], re.M) if merged else [],
         # Titles may contain " | ", so take the last two cells, not fixed positions
@@ -222,7 +225,13 @@ def compare(digest: dict, actual: dict) -> list[tuple[str, str, str, bool | None
 
 
 def best_moment(digest: dict, source: dict):
-    """The earliest moment on the report date with the fewest mismatches."""
+    """
+    The moment the digest was made. Newer digests say it; for older ones that
+    give only the date, the earliest moment on that date with the fewest mismatches.
+    """
+    if digest.get("end"):
+        actual = recount(source, digest["end"], digest["days"])
+        return digest["end"], actual, compare(digest, actual)
     start = max(digest["date"], min(source["latest"], digest["date"] + DAY))
     best = None
     moment = start

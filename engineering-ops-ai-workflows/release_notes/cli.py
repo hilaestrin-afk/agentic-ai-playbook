@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from common.config import DEMO_BANNER, DEMO_DIR, PORTFOLIO_REPO_URL
@@ -16,7 +16,7 @@ from .models import ReleaseNotes
 log = logging.getLogger(__name__)
 
 OUT_DIR = Path(__file__).parent / "examples"
-_TAG_RE = re.compile(r"^v?\d")
+_DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def run(
@@ -68,18 +68,35 @@ def run(
     log.info("Output:\n  %s\n  %s", md_customer, md_internal)
 
 
-def _filter_to_range(prs: list[dict], from_ref: str, to_ref: str, offline: bool) -> list[dict]:
-    # Try ISO date parsing first (works for "2024-01-01" and "2024-01-01T00:00:00")
+def date_range(from_ref: str, to_ref: str) -> tuple[datetime, datetime] | None:
+    """
+    The range two ISO dates or times stand for, as [start, end) in UTC, or None
+    if either is not a date (then they are version tags).
+
+    A bare date is a whole day in UTC: "--to 2026-12-10" includes everything
+    merged on Dec 10, not only what was merged by midnight at its start. A time
+    keeps the offset it was given ("2026-12-10T18:00+02:00" is 16:00 UTC); a
+    time with no offset is read as UTC. An end time is included.
+    """
     try:
-        from_dt = datetime.fromisoformat(from_ref).replace(tzinfo=timezone.utc)
-        to_dt = datetime.fromisoformat(to_ref).replace(tzinfo=timezone.utc)
+        start = datetime.fromisoformat(from_ref)
+        end = datetime.fromisoformat(to_ref)
+    except ValueError:
+        return None
+    start, end = (m if m.tzinfo else m.replace(tzinfo=timezone.utc) for m in (start, end))
+    end += timedelta(days=1) if _DATE_ONLY.match(to_ref) else timedelta(microseconds=1)
+    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+
+
+def _filter_to_range(prs: list[dict], from_ref: str, to_ref: str, offline: bool) -> list[dict]:
+    dates = date_range(from_ref, to_ref)
+    if dates:
+        from_dt, to_dt = dates
         return [
             p for p in prs
             if p.get("merged_at") and
-            from_dt <= datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")) <= to_dt
+            from_dt <= datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")) < to_dt
         ]
-    except ValueError:
-        pass
 
     # Refs are version tags — resolve dates from the releases list
     try:
