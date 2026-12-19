@@ -24,8 +24,14 @@ def digest_cmd(days: int, dry_run: bool, offline: bool, refresh: bool) -> None:
 
 
 @cli.command("release-notes")
-@click.option("--from", "from_ref", required=True, help="Start tag or ISO date.")
-@click.option("--to", "to_ref", required=True, help="End tag or ISO date.")
+@click.option(
+    "--from", "from_ref", required=True,
+    help="Start tag, or ISO date (a whole day in UTC) or date and time with offset, e.g. 2026-12-10T18:00+02:00.",
+)
+@click.option(
+    "--to", "to_ref", required=True,
+    help="End tag, or ISO date (the whole day is included, UTC) or date and time with offset.",
+)
 @click.option("--dry-run", is_flag=True)
 @click.option("--offline", is_flag=True)
 @click.option("--refresh", is_flag=True, help="Force live API fetch even if snapshot exists.")

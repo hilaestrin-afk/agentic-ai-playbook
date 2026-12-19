@@ -33,7 +33,7 @@ _TEMPLATE = """\
 </head>
 <body>
 <h1>Weekly Delivery Digest — {repo}</h1>
-<div class="meta">Generated {date} &middot; {days}-day window &middot; Data: trufflesecurity/trufflehog (public GitHub)</div>
+<div class="meta">Generated {date} &middot; {days}-day window{window} &middot; Data: trufflesecurity/trufflehog (public GitHub)</div>
 {data_notes}
 <div class="narrative">
   <h2>Summary</h2>
@@ -184,6 +184,7 @@ def render_html(
     repo: str,
     days: int,
     report_date: str,
+    window: str | None = None,
 ) -> str:
     row_parts = []
     for bottleneck in bottlenecks[:20]:
@@ -213,6 +214,7 @@ def render_html(
         repo=_escape_html(repo),
         date=_escape_html(report_date),
         days=days,
+        window=_escape_html(f", {window}") if window else "",
         data_notes="".join(
             f"<p><strong>Incomplete data:</strong> {_escape_html(note)}</p>\n"
             for note in metrics.data_notes

@@ -55,6 +55,9 @@ ops digest --days 7
 # Release notes between two tags
 ops release-notes --from v3.99.9 --to v3.100.1
 
+# ...or between two dates: whole days in UTC, the end day included
+ops release-notes --from 2026-12-01 --to 2026-12-10
+
 # Feedback triage (open issues)
 ops triage
 

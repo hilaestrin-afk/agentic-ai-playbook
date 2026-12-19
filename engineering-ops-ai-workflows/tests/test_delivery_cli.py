@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from delivery_digest import cli
@@ -55,7 +56,10 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
         days=27, hours=23, minutes=59
     )
     markdown = next(tmp_path.glob("digest_*.md")).read_text()
-    assert "**Window:** 7 days to" in markdown
+    # The window names its hours and time zone, not just a date
+    assert re.search(
+        r"\*\*Window:\*\* 7 days, \d{4}-\d\d-\d\d \d\d:\d\d to \d{4}-\d\d-\d\d \d\d:\d\d UTC", markdown
+    )
     assert "| PRs merged | 1 |" in markdown
     # 1 merged this week vs. 13 in 4 weeks (3.25 a week)
     assert (
@@ -191,3 +195,10 @@ def test_titles_cannot_break_the_digest_tables_or_links(tmp_path, monkeypatch):
     assert r"Open \| stale \[draft\]" in row
     # Four cells: an escaped "|" doesn't start a new one
     assert len(row.replace(r"\|", "").strip("|").split("|")) == 4
+
+
+def test_window_text_gives_hours_and_time_zone():
+    start = datetime(2026, 12, 12, 23, 30, tzinfo=timezone(timedelta(hours=2)))
+    end = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc)
+    # 23:30 in Tel Aviv on Dec 12 is 21:30 UTC, the same day
+    assert cli.window_text(start, end) == "2026-12-12 21:30 to 2026-12-19 21:30 UTC"

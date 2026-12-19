@@ -76,3 +76,18 @@ def test_html_digest_does_not_link_unsafe_url_schemes():
 
     assert 'href="javascript:' not in html
     assert ">#12</td>" in html
+
+
+def test_html_digest_shows_the_window_with_hours_and_time_zone():
+    html = render_html(
+        metrics=_metrics(),
+        bottlenecks=[],
+        narrative_what_moved="",
+        narrative_at_risk="",
+        narrative_needs_decision="",
+        repo="example/repo",
+        days=7,
+        report_date="2026-12-19",
+        window="2026-12-12 16:05 to 2026-12-19 16:05 UTC",
+    )
+    assert "7-day window, 2026-12-12 16:05 to 2026-12-19 16:05 UTC" in html
