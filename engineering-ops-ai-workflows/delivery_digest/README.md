@@ -25,7 +25,7 @@ GitHub API (PRs + Issues + Reviews)
         │
 [ bottlenecks.py ]  ← deterministic
   Awaiting review, long discussions,
-  overloaded reviewers
+  pending review requests per reviewer
         │
         ├──────────────────────────────────┐
         ▼                                  ▼
@@ -42,6 +42,10 @@ GitHub API (PRs + Issues + Reviews)
 The LLM receives only pre-computed numbers and a list of PR titles/links. It cannot see raw code or invent metrics.
 
 **Time to first review** runs from when a PR was opened, or marked ready if it started as a draft, to the first review's `submitted_at` in GitHub's PR reviews API. Reviews by bots or the PR's author don't count, nor do reviews left before the PR was ready or after it merged. The digest shows the median and how many merged PRs it covers. Without review data it says "unavailable"; no other date is used instead.
+
+**Throughput trend** compares PRs merged per week in the report window with PRs merged per week over the last 4 weeks. Both sides are rates, so `--days 14` or `--days 28` at a steady pace shows 1.0×, not 2.0× or 4.0×. The digest shows both rates beside the ratio.
+
+**Pending Review Requests** counts, per person, the open PRs where GitHub lists them as a requested reviewer. It's a rough sign of review load, not the load itself: it doesn't weigh PR size or complexity, leaves out reviews nobody requested, and GitHub drops a person from the list once they submit a review. Digests before 19 December called this table "Reviewer Load".
 
 The saved snapshot has real review history for PRs merged in its last 7 days (`python -m common.github_client --fetch-reviews`). The 3 December example was generated before this was added, so it shows "n/a".
 

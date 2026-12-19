@@ -35,6 +35,7 @@ GitHub API (open issues + comments)
 [ scorer.py ]  ← deterministic
   score = frequency × severity × recency
   (all three factors computed in code)
+  any critical issue → escalation path, listed first
         │
         ▼
 [ reporter.py ]  ← LLM summaries + rationales
@@ -47,6 +48,8 @@ GitHub API (open issues + comments)
 ```
 
 The LLM scores nothing. Priority is computed entirely in `scorer.py` from three inputs the LLM provides: issue type, product area, and severity.
+
+**Escalation path.** Because the score multiplies reach by severity, one critical report from one user scores 0.01 while a cosmetic issue from 100 users scores 0.25. So any theme with an issue classified as critical is escalated: it is listed before all other themes, whatever its score, and marked in the report and CSV with the critical issues it contains. The score is left as the formula gives it and still orders themes within each group.
 
 ---
 
@@ -61,7 +64,7 @@ See [`examples/`](examples/) — generated from real trufflehog open issues.
 | Risk | Mitigation |
 |------|-----------|
 | Misclassified issue type | Confidence < 0.7 → `needs_review` flag; human reviews those |
-| Wrong severity | Severity is one input to the score, not the whole picture; frequency and recency balance it |
+| Wrong severity | Severity is one input to the score; frequency and recency balance it. A wrong "critical" puts the theme at the top, where a person checks it first, which is the safer mistake |
 | Ambiguous issue → wrong cluster | Needs-review items are excluded from clustering, surfaced separately |
 | Hallucinated issue content | LLM receives only the actual issue title + first 600 chars of body |
 | Missing theme summary or rationale | Successful themes remain; missing output is marked with a per-theme warning in the report and CSV |
