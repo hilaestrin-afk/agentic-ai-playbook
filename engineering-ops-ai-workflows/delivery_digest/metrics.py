@@ -26,11 +26,13 @@ class WeekMetrics(NamedTuple):
     median_time_to_first_review_hours: float | None  # ready → first human review
     stale_prs: int           # open, no activity for 7+ days
     aging_open_bugs: int     # open issues labelled bug, older than 14 days
-    throughput_trend: float  # ratio vs. 4-week average (1.0 = same, >1 = faster)
+    throughput_trend: float  # merge rate in the window vs. 4-week average rate (1.0 = same)
     reviewed_prs: int = 0    # merged PRs the first-review median is based on
     prs_with_review_data: int = 0  # merged PRs whose review history we have
     open_prs_cut_off: bool = False     # the open PR list is probably incomplete
     merged_prs_cut_off: bool = False   # the closed PR list stops inside the 4-week window
+    merged_per_week: float = 0.0       # merge rate in the report window, per 7 days
+    baseline_per_week: float = 0.0     # merge rate over the last 4 weeks, per 7 days
 
     @property
     def stale_text(self) -> str:
@@ -128,13 +130,16 @@ def compute_metrics(
         and (_dt(i.get("created_at")) or now) < bug_cutoff
     )
 
-    # --- Throughput trend: merged this week vs. weekly average over last 4 weeks ---
+    # --- Throughput trend: merge rate in the window vs. rate over the last 4 weeks ---
+    # Both counts become a per-week rate first. Comparing a 14-day count with a
+    # 7-day average would report 2x with no real change.
     merged_4w = [
         p for p in prs
         if p.get("merged_at") and _dt(p["merged_at"]) >= four_week_cutoff
     ]
-    weekly_avg_4w = len(merged_4w) / 4 if merged_4w else 0
-    trend = (len(merged_this_week) / weekly_avg_4w) if weekly_avg_4w > 0 else 1.0
+    merged_per_week = len(merged_this_week) / days * 7 if days > 0 else 0.0
+    baseline_per_week = len(merged_4w) / 4
+    trend = merged_per_week / baseline_per_week if baseline_per_week > 0 else 1.0
 
     return WeekMetrics(
         prs_merged=len(merged_this_week),
@@ -147,4 +152,6 @@ def compute_metrics(
         prs_with_review_data=len(with_history),
         open_prs_cut_off=open_prs_cut_off,
         merged_prs_cut_off=merged_prs_cut_off,
+        merged_per_week=round(merged_per_week, 1),
+        baseline_per_week=round(baseline_per_week, 1),
     )

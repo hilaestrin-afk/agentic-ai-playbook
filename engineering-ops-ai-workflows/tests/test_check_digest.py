@@ -32,7 +32,7 @@ def test_committed_example_matches_the_saved_data():
     ("| 0.82×", "| 1.82×", "Throughput trend"),
     ("(#5636)", "(#5637)", "Merged PR list"),
     ("| 1375 | stale |", "| 1300 | stale |", "Bottlenecks"),
-    ("| @camgunz | 2 |", "| @camgunz | 3 |", "Reviewer load"),
+    ("| @camgunz | 2 |", "| @camgunz | 3 |", "Pending review requests"),
 ])
 def test_a_wrong_number_is_flagged(tmp_path, right, wrong, flagged):
     text = EXAMPLE.read_text()

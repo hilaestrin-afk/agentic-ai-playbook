@@ -26,9 +26,9 @@ class PrBottleneck(TypedDict):
     reason: str  # "awaiting_review" | "long_discussion" | "stale"
 
 
-class ReviewerLoad(TypedDict):
+class PendingReviewRequests(TypedDict):
     login: str
-    assigned_reviews: int
+    pending_requests: int  # open PRs that list this person as a requested reviewer
     prs: list[int]
 
 
@@ -82,16 +82,23 @@ def find_bottlenecks(
     return sorted(bottlenecks, key=lambda b: b["days_open"], reverse=True)
 
 
-def reviewer_load(prs: list[dict]) -> list[ReviewerLoad]:
-    load: dict[str, ReviewerLoad] = {}
+def pending_review_requests(prs: list[dict]) -> list[PendingReviewRequests]:
+    """
+    Open PRs per person listed as a requested reviewer, busiest first.
+
+    This is a rough sign of review load, not the load itself: it doesn't weigh
+    PR size or complexity, and leaves out reviews nobody requested. GitHub also
+    drops a person from the list once they submit a review.
+    """
+    requests: dict[str, PendingReviewRequests] = {}
     for p in prs:
         if p.get("state") != "open":
             continue
         for reviewer in p.get("requested_reviewers", []):
             login = reviewer.get("login", "unknown")
-            if login not in load:
-                load[login] = ReviewerLoad(login=login, assigned_reviews=0, prs=[])
-            load[login]["assigned_reviews"] += 1
-            load[login]["prs"].append(p["number"])
+            if login not in requests:
+                requests[login] = PendingReviewRequests(login=login, pending_requests=0, prs=[])
+            requests[login]["pending_requests"] += 1
+            requests[login]["prs"].append(p["number"])
 
-    return sorted(load.values(), key=lambda r: r["assigned_reviews"], reverse=True)
+    return sorted(requests.values(), key=lambda r: r["pending_requests"], reverse=True)

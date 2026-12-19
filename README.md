@@ -12,9 +12,9 @@ I'm a Product Operations / Technical PM lead building AI-assisted tools for engi
 
 | Tool | What it does | Example output |
 |------|--------------|----------------|
-| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and reviewer load; writes a leadership narrative with links | [Digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
+| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and pending review requests; writes a leadership narrative with links | [Digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
 | **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions | [Customer](engineering-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md), [internal](engineering-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md) |
-| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency | [Triage report](engineering-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
+| **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency, and lists critical issues first | [Triage report](engineering-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
 
 CI runs the tests and the no-key demo on every pull request and every push to `main`.
 
@@ -48,6 +48,8 @@ Reports are written to `engineering-ops-ai-workflows/demo_output/`. The data, me
 ## What I learned
 
 Coming from technical project management, I wanted to explore how AI could reduce the manual effort involved in R&D reporting. One of my key learnings was identifying which parts of a workflow benefit from an LLM and which require deterministic logic to remain reliable and measurable.
+
+A later code review showed that deterministic isn't the same as right: a number can be computed exactly and still mislead. The four fixes it led to are now [rules the numbers follow](engineering-ops-ai-workflows/README.md#rules-the-numbers-follow).
 
 ## Rolling it out
 

@@ -78,6 +78,15 @@ pytest tests/ -v
 - **Offline-first.** GitHub responses are cached locally. Run with `--offline` to use the committed snapshot.
 - **Cost-aware.** Token usage and cost estimate are logged on every LLM call.
 
+### Rules the numbers follow
+
+An outside code review found four places where a correct-looking number could mislead. Each fix became a rule for the whole repo, with a test that fails if it breaks:
+
+- **Turn counts into rates before comparing periods.** The throughput trend compared a 14-day count with a 7-day average, so a steady team looked twice as fast. Both sides are now PRs merged per week, and tests cover 3- to 28-day windows.
+- **Name a metric for what it counts.** "Reviewer Load" only counted open PRs where someone was a requested reviewer. It's now "Pending Review Requests", and the digest says it ignores PR size and reviews nobody requested.
+- **Volume never ranks a critical issue away.** Multiplying reach by severity let one critical report score 25 times lower than a cosmetic issue a hundred people reported. A theme with any critical issue now goes on a separate escalation path and is listed first.
+- **Tests check the exact expected value.** A test whose comment expected 1.33 only checked "more than 1", so it would also pass at 3 (the real value turned out to be 2.33, and the comment was wrong too). Tests now use `pytest.approx` with the exact figure.
+
 ## Project layout
 
 ```

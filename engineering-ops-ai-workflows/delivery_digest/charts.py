@@ -63,19 +63,18 @@ _TEMPLATE = """\
 const metrics = {metrics_json};
 const bottlenecks = {bottlenecks_json};
 
-// Chart 1: Throughput bar (this week vs 4-week avg)
+// Chart 1: Throughput bar (per-week merge rate: this window vs 4-week average)
 (function() {{
   const c = document.getElementById('throughputChart');
   const ctx = c.getContext('2d');
-  const trend = metrics.throughput_trend;
-  const thisWeek = metrics.prs_merged;
-  const avg = trend > 0 ? Math.round(thisWeek / trend) : thisWeek;
-  const bars = [['4-wk avg', avg, '#a5b4fc'], ['This week', thisWeek, '#6366f1']];
+  const thisWindow = metrics.merged_per_week;
+  const avg = metrics.baseline_per_week;
+  const bars = [['4-wk avg', avg, '#a5b4fc'], ['This window', thisWindow, '#6366f1']];
   const max = Math.max(...bars.map(b => b[1])) * 1.3 || 10;
   ctx.clearRect(0, 0, c.width, c.height);
   ctx.font = '12px system-ui';
   ctx.fillStyle = '#374151';
-  ctx.fillText('PRs Merged — This Week vs 4-Week Avg', 10, 20);
+  ctx.fillText('PRs Merged per Week — This Window vs 4-Week Avg', 10, 20);
   bars.forEach(([label, val, color], i) => {{
     const x = 60 + i * 160;
     const barH = Math.round((val / max) * 150);
@@ -203,6 +202,8 @@ def render_html(
         "prs_merged": metrics.prs_merged,
         "median_cycle_hours": metrics.median_cycle_hours,
         "throughput_trend": metrics.throughput_trend,
+        "merged_per_week": metrics.merged_per_week,
+        "baseline_per_week": metrics.baseline_per_week,
         "stale_prs": metrics.stale_prs,
         "aging_open_bugs": metrics.aging_open_bugs,
     }

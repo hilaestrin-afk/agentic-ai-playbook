@@ -13,7 +13,7 @@ from common.github_client import (
     snapshot_exists,
 )
 from .metrics import compute_metrics
-from .bottlenecks import find_bottlenecks, reviewer_load
+from .bottlenecks import find_bottlenecks, pending_review_requests
 from .narrative import write_narrative
 from .charts import render_html
 
@@ -102,13 +102,13 @@ def run(days: int = 7, dry_run: bool = False, offline: bool = False, refresh: bo
     )
 
     bottlenecks = find_bottlenecks(prs_open, now=now)
-    loads = reviewer_load(prs_open)
+    loads = pending_review_requests(prs_open)
 
     log.info("Writing narrative (dry_run=%s)…", dry_run)
     narrative = write_narrative(
         metrics=m,
         bottlenecks=bottlenecks,
-        reviewer_loads=loads,
+        review_requests=loads,
         merged_prs=merged_this_week,
         days=days,
         report_date=report_date,
@@ -136,7 +136,10 @@ def _write_markdown(
     report_date,
     dry_run=False,
 ) -> None:
-    trend_str = f"{m.throughput_trend:.2f}× vs. 4-week avg"
+    trend_str = (
+        f"{m.throughput_trend:.2f}× ({m.merged_per_week:.1f} PRs merged per week in this window "
+        f"vs. {m.baseline_per_week:.1f} per week over the last 4 weeks)"
+    )
     cycle_str = f"{m.median_cycle_hours:.1f} h" if m.median_cycle_hours else "n/a"
 
     needs_review_banner = (
@@ -166,7 +169,7 @@ def _write_markdown(
         f"| Stale open PRs (7+ days no activity) | {m.stale_text} |",
         f"| Aging open bugs (14+ days) | {m.aging_open_bugs} |",
         f"| Throughput trend | {trend_str} |\n",
-        "## PRs Merged This Week\n",
+        f"## PRs Merged in the Last {days} Days\n",
     ]
 
     for p in merged_prs[:30]:
@@ -188,10 +191,17 @@ def _write_markdown(
         lines.append("_No bottlenecks detected._")
 
     if loads:
-        lines += ["\n## Reviewer Load\n", "| Reviewer | Assigned reviews | PRs |", "|----------|-----------------|-----|"]
+        lines += [
+            "\n## Pending Review Requests\n",
+            "_Open PRs where GitHub lists the person as a requested reviewer. A rough sign of "
+            "review load: it doesn't weigh PR size or complexity, and leaves out reviews nobody "
+            "requested._\n",
+            "| Reviewer | Open PRs awaiting their review | PRs |",
+            "|----------|--------------------------------|-----|",
+        ]
         for r in loads[:10]:
             prs_str = ", ".join(f"#{n}" for n in r["prs"][:5])
-            lines.append(f"| @{r['login']} | {r['assigned_reviews']} | {prs_str} |")
+            lines.append(f"| @{r['login']} | {r['pending_requests']} | {prs_str} |")
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

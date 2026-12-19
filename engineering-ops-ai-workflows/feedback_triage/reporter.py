@@ -138,7 +138,8 @@ You are a Product Operations lead writing a triage report for a product team.
 For each theme provided, write 1-2 sentences of rationale explaining WHY this theme is at this priority level.
 
 Rules:
-- Reference only the counts provided for that theme (issue_count, unique_users, score).
+- Reference only the counts provided for that theme (issue_count, unique_users, score, critical_issue_count).
+- If "escalated" is true, say the theme is listed first because it contains a critical issue, not because of its score.
 - Do not describe a single issue as representative of the entire group.
 - Do not invent numbers or claims beyond what is given.
 Return JSON: a list of objects with keys "theme_id" and "rationale".
@@ -171,6 +172,8 @@ def add_rationale(themes: list[Theme], dry_run: bool = False) -> list[Theme]:
             "unique_users": t.unique_users,
             "score": t.score,
             "issue_count": len(t.issue_numbers),
+            "escalated": t.escalated,
+            "critical_issue_count": len(t.critical_issues),
         }
         for t in eligible_themes
     ]
@@ -287,6 +290,13 @@ def write_reports(
         lines.extend(f"- **{label}:** {error}" for label, error in generation_warnings)
         lines.append("")
     lines.append("## Prioritized Themes\n")
+    escalated = [theme for theme in themes if theme.escalated]
+    if escalated:
+        lines.append(
+            f"_{len(escalated)} theme(s) contain an issue classified as critical. They are listed "
+            "first, whatever their score, so a critical problem reported by one person is never "
+            "ranked below common minor ones._\n"
+        )
     if any(not theme.rationale for theme in themes[LLM_THEME_LIMIT:]):
         lines.append(
             f"_Only the top {LLM_THEME_LIMIT} of {len(themes)} themes are sent to the LLM for a summary "
@@ -302,6 +312,14 @@ def write_reports(
         more = f" _(+{len(theme.issue_numbers) - 5} more)_" if len(theme.issue_numbers) > 5 else ""
         lines += [
             f"### {rank}. {theme.label}",
+            *([
+                "**Escalated, critical issues:** "
+                + ", ".join(
+                    f"[#{n}]({issue_by_number[n]['html_url']})" if n in issue_by_number else f"#{n}"
+                    for n in theme.critical_issues[:5]
+                )
+                + "  "
+            ] if theme.escalated else []),
             f"**Score:** {theme.score:.3f} &nbsp;|&nbsp; **Issues:** {len(theme.issue_numbers)} &nbsp;|&nbsp; **Users:** {theme.unique_users}  ",
             f"**Theme summary:** {theme.theme_summary}  ",
         ]
@@ -334,7 +352,7 @@ def write_reports(
     # --- CSV ---
     with csv_path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=[
-            "rank", "theme_id", "label", "issue_count", "unique_users",
+            "rank", "theme_id", "label", "escalated", "critical_issues", "issue_count", "unique_users",
             "score", "theme_summary", "rationale", "generation_errors", "issue_numbers",
         ])
         writer.writeheader()
@@ -343,6 +361,8 @@ def write_reports(
                 "rank": rank,
                 "theme_id": theme.theme_id,
                 "label": theme.label,
+                "escalated": theme.escalated,
+                "critical_issues": ";".join(str(n) for n in theme.critical_issues),
                 "issue_count": len(theme.issue_numbers),
                 "unique_users": theme.unique_users,
                 "score": theme.score,

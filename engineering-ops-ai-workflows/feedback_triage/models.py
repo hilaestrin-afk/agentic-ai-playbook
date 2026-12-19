@@ -42,8 +42,18 @@ class Theme(BaseModel):
         description="Up to 3 representative issue titles for reader sanity-checking.",
     )
     score: float = Field(description="Priority score (frequency × severity × recency).")
+    critical_issues: list[int] = Field(
+        default_factory=list,
+        description="Issues in this theme classified as critical. Any one puts the theme on the escalation path.",
+    )
     rationale: str = Field(default="", description="LLM-written rationale for this theme's priority.")
     generation_errors: list[str] = Field(
         default_factory=list,
         description="LLM generation failures or omissions that should be visible in reports.",
     )
+
+
+    @property
+    def escalated(self) -> bool:
+        """True if any issue is critical: listed first, however few people reported it."""
+        return bool(self.critical_issues)

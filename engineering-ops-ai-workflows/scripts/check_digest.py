@@ -48,7 +48,10 @@ def read_digest(text: str) -> dict:
     metrics = dict(table_rows(text, "Metrics"))
     if not (date and days and metrics):
         raise ValueError("not a delivery digest: date, window or metrics table missing")
-    merged = re.search(r"^## PRs Merged This Week\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    # Older digests say "This Week" whatever the window; newer ones name the window
+    merged = re.search(
+        r"^## PRs Merged (?:This Week|in the Last \d+ Days)\n(.*?)(?=^## |\Z)", text, re.M | re.S
+    )
     summary = re.search(r"^## Summary\n(.*?)(?=^## )", text, re.M | re.S)
     return {
         "date": datetime.fromisoformat(date[1]).replace(tzinfo=timezone.utc),
@@ -60,9 +63,10 @@ def read_digest(text: str) -> dict:
             re.search(r"#(\d+)", row[0])[1]: (int(row[-2]), row[-1])
             for row in table_rows(text, "Bottlenecks")
         },
+        # "Reviewer Load" in older digests; same count, renamed to say what it measures
         "reviewers": {
             row[0].lstrip("@"): (int(row[1]), re.findall(r"\d+", row[2]))
-            for row in table_rows(text, "Reviewer Load")
+            for row in table_rows(text, "Pending Review Requests") or table_rows(text, "Reviewer Load")
         },
         "summary": summary[1] if summary else "",
     }
@@ -133,7 +137,14 @@ def recount(source: dict, now: datetime, days: int) -> dict:
         for reviewer in pr["requested_reviewers"]:
             reviewers[reviewer["login"]].append(str(pr["number"]))
 
-    trend = len(merged) / (len(last_28) / 4) if last_28 else 1.0
+    # Per-week rates on both sides, so a 14-day window isn't read as 2x
+    per_week = len(merged) / days * 7
+    baseline = len(last_28) / 4
+    trend = per_week / baseline if baseline else 1.0
+    trend_text = (
+        f"{trend:.2f}× ({per_week:.1f} PRs merged per week in this window "
+        f"vs. {baseline:.1f} per week over the last 4 weeks)"
+    )
     return {
         "metrics": {
             "PRs merged": str(len(merged)),
@@ -145,13 +156,15 @@ def recount(source: dict, now: datetime, days: int) -> dict:
                 and any(l["name"].lower() in BUG_LABELS for l in i["labels"])
                 for i in source["issues"]
             )),
-            "Throughput trend": f"{trend:.2f}× vs. 4-week avg",
+            "Throughput trend": trend_text,
         },
         "cycle_hours": median(cycle) if cycle else None,
         "idle_days": {str(p["number"]): (now - p["updated"]).days for p in source["open"]},
         "first_review_coverage": f"{len(waits)} of {len(merged)}",
         "merged": [str(p["number"]) for p in merged],
-        "weekly_average": len(last_28) / 4,
+        "weekly_average": baseline,
+        "per_week": per_week,
+        "old_trend_text": f"{trend:.2f}× vs. 4-week avg",
         "trend": trend,
         "bottlenecks": blocked,
         "reviewers": dict(reviewers),
@@ -173,6 +186,8 @@ def compare(digest: dict, actual: dict) -> list[tuple[str, str, str, bool | None
             coverage = re.search(r"\((\d+ of \d+)", label)
             shown = f"{shown} ({coverage[1] if coverage else '?'})"
             expected = f"{expected} ({actual['first_review_coverage']})"
+        if name == "Throughput trend" and shown.endswith("vs. 4-week avg"):
+            expected = actual["old_trend_text"]  # older digests show only the ratio
         # "at least 167" is how the digest marks a count from a cut-off list
         rows.append((name, shown, str(expected), shown.removeprefix("at least ") == expected))
 
@@ -192,16 +207,16 @@ def compare(digest: dict, actual: dict) -> list[tuple[str, str, str, bool | None
         good == len(shown) == min(len(blocked), 15) and oldest_shown,
     ))
 
-    shown, load_ = digest["reviewers"], actual["reviewers"]
+    shown, requests = digest["reviewers"], actual["reviewers"]
     good = sum(
-        n in load_ and count == len(load_[n]) and prs == load_[n][:5]
+        n in requests and count == len(requests[n]) and prs == requests[n][:5]
         for n, (count, prs) in shown.items()
     )
-    skipped = [len(prs) for n, prs in load_.items() if n not in shown]
+    skipped = [len(prs) for n, prs in requests.items() if n not in shown]
     busiest = not skipped or min((c for c, _ in shown.values()), default=0) >= max(skipped)
     rows.append((
-        "Reviewer load", f"{len(shown)} rows", f"{good} correct",
-        good == len(shown) == min(len(load_), 10) and busiest,
+        "Pending review requests", f"{len(shown)} rows", f"{good} correct",
+        good == len(shown) == min(len(requests), 10) and busiest,
     ))
     return rows
 
@@ -229,6 +244,7 @@ def unmatched_summary_numbers(digest: dict, actual: dict, source: dict) -> list[
     for value in actual["metrics"].values():
         known.update(float(n) for n in re.findall(r"^\d+(?:\.\d+)?", value or ""))
     known.add(round(actual["weekly_average"], 1))
+    known.add(round(actual["per_week"], 1))
     known.add(float(abs(round((round(actual["trend"], 2) - 1) * 100))))
     known.add(round(actual["cycle_hours"] or 0, 2))
     for number in digest["bottlenecks"]:  # only those listed, or almost any number would match
