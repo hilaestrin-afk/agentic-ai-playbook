@@ -57,7 +57,11 @@ def test_live_fetch_includes_four_week_baseline_but_report_stays_seven_days(
     markdown = next(tmp_path.glob("digest_*.md")).read_text()
     assert "**Window:** 7 days to" in markdown
     assert "| PRs merged | 1 |" in markdown
-    assert "| Throughput trend | 0.31× vs. 4-week avg |" in markdown
+    # 1 merged this week vs. 13 in 4 weeks (3.25 a week)
+    assert (
+        "| Throughput trend | 0.31× (1.0 PRs merged per week in this window "
+        "vs. 3.2 per week over the last 4 weeks) |"
+    ) in markdown
 
 
 def _run_with_history(tmp_path, monkeypatch, history: dict) -> str:

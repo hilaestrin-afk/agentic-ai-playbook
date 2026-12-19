@@ -67,25 +67,52 @@ def test_aging_open_bugs():
     assert m.aging_open_bugs == 1
 
 
+_NOW = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+
+
+def _merged(first_number: int, hours_ago: list[float]) -> list[dict]:
+    return [
+        make_pr(number=first_number + i, merged_at=_NOW - timedelta(hours=h))
+        for i, h in enumerate(hours_ago)
+    ]
+
+
 def test_throughput_trend_above_average():
-    # 8 PRs merged in last week, only 4/week over last 4 weeks → trend ≈ 2.0
-    old_prs = [
-        make_pr(number=i, merged_at=_now() - timedelta(days=i * 5))
-        for i in range(1, 9)  # 8 spread over ~40 days → 2/week avg... let's be precise
-    ]
-    # 4 PRs/week × 4 weeks = 16 merged in 4 weeks
-    four_week_prs = [
-        make_pr(number=100 + i, merged_at=_now() - timedelta(days=i))
-        for i in range(1, 17)
-    ]
-    # 8 merged this week
-    this_week_prs = [
-        make_pr(number=200 + i, merged_at=_now() - timedelta(hours=i))
-        for i in range(1, 9)
-    ]
-    m = compute_metrics(four_week_prs + this_week_prs, [], days=7)
-    # 4-week avg = (16 + 8) / 4 = 6, this week = 8 → trend ≈ 1.33
-    assert m.throughput_trend > 1.0
+    # 8 merged in the last 7 days, 16 more in the 3 weeks before (8 + 16 = 24 in 4 weeks)
+    this_week = _merged(200, [12 * i for i in range(1, 9)])           # 0.5 to 4 days ago
+    earlier = _merged(100, [24 * (8 + i) for i in range(16)])         # 8 to 23 days ago
+    m = compute_metrics(this_week + earlier, [], days=7, now=_NOW)
+    # 8 per week vs. 24 / 4 = 6 per week → 1.33
+    assert m.prs_merged == 8
+    assert m.merged_per_week == pytest.approx(8.0)
+    assert m.baseline_per_week == pytest.approx(6.0)
+    assert m.throughput_trend == pytest.approx(1.33, abs=0.001)
+
+
+@pytest.mark.parametrize("days", [7, 14, 21, 28])
+def test_steady_pace_gives_a_flat_trend_for_any_window(days):
+    """
+    Regression: the trend compared an N-day count with a 7-day average, so a
+    steady 10 PRs a week showed 2.0x for a 14-day window and 4.0x for 28 days.
+    """
+    # Exactly 10 merges in each of the last 4 weeks
+    prs = _merged(1, [week * 168 + 168 * (i + 0.5) / 10 for week in range(4) for i in range(10)])
+    m = compute_metrics(prs, [], days=days, now=_NOW)
+    assert m.prs_merged == 10 * days // 7
+    assert m.merged_per_week == pytest.approx(10.0)
+    assert m.baseline_per_week == pytest.approx(10.0)
+    assert m.throughput_trend == pytest.approx(1.0)
+
+
+def test_trend_for_a_short_window_uses_its_daily_rate():
+    # 3 merges in 3 days is 7 a week; 14 merges in 4 weeks is 3.5 a week
+    recent = _merged(1, [10, 30, 50])
+    older = _merged(100, [24 * (4 + 2 * i) for i in range(11)])  # 4 to 24 days ago
+    m = compute_metrics(recent + older, [], days=3, now=_NOW)
+    assert m.prs_merged == 3
+    assert m.merged_per_week == pytest.approx(7.0)
+    assert m.baseline_per_week == pytest.approx(3.5)
+    assert m.throughput_trend == pytest.approx(2.0)
 
 
 def test_no_prs_returns_safe_defaults():
@@ -109,24 +136,19 @@ def test_throughput_stale_snapshot_regression():
     With the fix (cache before filtering), the trend reflects reality.
     """
     # Corrupted snapshot: only 8 PRs, all in the last 7 days
-    corrupted = [
-        make_pr(number=i, merged_at=_now() - timedelta(hours=i * 10))
-        for i in range(1, 9)
-    ]
-    m_bad = compute_metrics(corrupted, [], days=7)
+    corrupted = _merged(1, [10 * i for i in range(1, 9)])
+    m_bad = compute_metrics(corrupted, [], days=7, now=_NOW)
     # 8 merged this week / (8 total / 4 weeks) = 4.0
     assert m_bad.throughput_trend == pytest.approx(4.0, abs=0.01)
     assert m_bad.prs_merged == 8
 
-    # Correct snapshot: same 8 this week + 32 spread over prior 3 weeks
-    prior = [
-        make_pr(number=100 + i, merged_at=_now() - timedelta(days=8 + i))
-        for i in range(32)
-    ]
-    m_good = compute_metrics(corrupted + prior, [], days=7)
-    # 4-week total = 40 PRs → avg = 10/week; this week = 8 → trend ≈ 0.80
+    # Correct snapshot: same 8 this week + 32 spread over the prior 3 weeks
+    # (8 to about 27 days ago, all inside the 4-week window)
+    prior = _merged(100, [24 * (8 + 0.6 * i) for i in range(32)])
+    m_good = compute_metrics(corrupted + prior, [], days=7, now=_NOW)
+    # 4-week total = 40 PRs → avg = 10/week; this week = 8 → trend 0.80
     assert m_good.prs_merged == 8
-    assert m_good.throughput_trend < 1.5  # well below the spurious 4.0
+    assert m_good.throughput_trend == pytest.approx(0.80, abs=0.01)
 
 
 def _review(login: str, submitted_at: datetime | None, user_type: str = "User") -> dict:

@@ -270,3 +270,19 @@ def test_malformed_rationale_item_keeps_valid_ones(monkeypatch, bad_item):
     assert [updated[0].rationale, updated[2].rationale] == ["First.", "Third."]
     assert not updated[0].generation_errors and not updated[2].generation_errors
     assert "no rationale" in updated[1].generation_errors[0]
+
+
+def test_escalated_theme_is_marked_in_markdown_and_csv(tmp_path):
+    critical = _theme("critical").model_copy(update={"critical_issues": [1], "score": 0.01})
+    themes = reporter.add_rationale([critical, _theme("other")], dry_run=True)
+    issues = [{"number": 1, "html_url": "https://github.com/o/r/issues/1"}]
+
+    md_path, csv_path = reporter.write_reports(themes, [], issues, tmp_path)
+
+    markdown = md_path.read_text()
+    assert "1 theme(s) contain an issue classified as critical" in markdown
+    assert "**Escalated, critical issues:** [#1](https://github.com/o/r/issues/1)" in markdown
+    assert markdown.count("**Escalated, critical issues:**") == 1
+    with csv_path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(r["escalated"], r["critical_issues"]) for r in rows] == [("True", "1"), ("False", "")]

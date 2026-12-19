@@ -63,8 +63,7 @@ def test_top_issue_titles_populated():
     cls = [_cls(i, summary=f"issue {i} summary") for i in [1, 2, 3]]
     issues = [make_issue(i, title=f"Issue {i} title") for i in [1, 2, 3]]
     themes = cluster(cls, issues)
-    assert len(themes[0].top_issue_titles) <= 3
-    assert all(isinstance(t, str) for t in themes[0].top_issue_titles)
+    assert themes[0].top_issue_titles == ["Issue 1 title", "Issue 2 title", "Issue 3 title"]
 
 
 def test_large_group_is_split():
@@ -94,11 +93,11 @@ def test_large_group_is_split():
     cls = [_cls(i, summary=summaries[i - 1]) for i in range(1, 21)]
     issues = [make_issue(i) for i in range(1, 21)]
     themes = cluster(cls, issues, max_theme_size=MAX_THEME_SIZE)
-    # Should be split into multiple sub-themes
-    assert len(themes) > 1
-    # No theme should exceed MAX_THEME_SIZE unless all keywords overlap too much
-    for t in themes:
-        assert len(t.issue_numbers) <= MAX_THEME_SIZE + 5  # allow small overshoot
+    # Exact split, so a change to the clustering shows up here: only 5 with 8 and 17 with 18 group
+    assert [t.issue_numbers for t in themes] == [
+        [1], [2], [3], [4], [5, 8], [6], [7], [9], [10], [11], [12], [13], [14], [15], [16],
+        [17, 18], [19], [20],
+    ]
 
 
 def test_similar_issues_stay_together():
@@ -115,8 +114,7 @@ def test_similar_issues_stay_together():
     issues = [make_issue(i) for i in [1, 2, 3, 4]]
     themes = cluster(cls, issues, max_theme_size=2)
     # The 3 similar issues should not all end up with the unrelated one in a single theme
-    theme_with_4 = next(t for t in themes if 4 in t.issue_numbers)
-    assert len(theme_with_4.issue_numbers) < 4  # unrelated issue is in a smaller group
+    assert [t.issue_numbers for t in themes] == [[1, 2, 3], [4]]
 
 
 def test_jaccard_symmetry():

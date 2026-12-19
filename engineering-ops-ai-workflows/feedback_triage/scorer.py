@@ -6,6 +6,12 @@ Score = frequency_score × severity_score × recency_score
 - frequency_score  = unique_users / max_users_in_set  (0–1)
 - severity_score   = {critical:1.0, high:0.75, medium:0.5, low:0.25}
 - recency_score    = 1 / (1 + avg_age_days / 30)   (decays over time)
+
+Escalation path: the score multiplies reach by severity, so one critical report
+can score far below a hundred cosmetic ones (0.01 vs 0.25 in the README example).
+A theme with any critical issue therefore goes on a separate path and is listed
+before every other theme, whatever its score. The score itself is unchanged, so
+it still ranks themes within each group.
 """
 from __future__ import annotations
 
@@ -68,6 +74,11 @@ def score_themes(
         recency = 1.0 / (1.0 + avg_age / 30.0)
 
         score = round(freq * sev * recency, 4)
-        scored.append(theme.model_copy(update={"score": score}))
+        critical = [
+            n for n in theme.issue_numbers
+            if n in class_by_number and class_by_number[n].severity == Severity.critical
+        ]
+        scored.append(theme.model_copy(update={"score": score, "critical_issues": critical}))
 
-    return sorted(scored, key=lambda t: t.score, reverse=True)
+    # Escalated themes first, then by score within each group
+    return sorted(scored, key=lambda t: (t.escalated, t.score), reverse=True)

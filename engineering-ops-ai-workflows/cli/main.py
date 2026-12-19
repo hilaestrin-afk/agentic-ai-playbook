@@ -10,7 +10,10 @@ def cli() -> None:
 
 
 @cli.command("digest")
-@click.option("--days", default=7, show_default=True, help="Activity window in days.")
+@click.option(
+    "--days", default=7, show_default=True, type=click.IntRange(min=1),
+    help="Activity window in days. The trend compares per-week rates, so any length works.",
+)
 @click.option("--dry-run", is_flag=True, help="Skip LLM calls; use stub output.")
 @click.option("--offline", is_flag=True, help="Force cached snapshot; no network.")
 @click.option("--refresh", is_flag=True, help="Force live API fetch even if snapshot exists.")
