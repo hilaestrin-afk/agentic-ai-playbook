@@ -12,7 +12,7 @@ I'm a Product Operations / Technical PM lead building AI-assisted tools for engi
 
 | Tool | What it does | Example output |
 |------|--------------|----------------|
-| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and pending review requests; writes a leadership narrative with links | [Digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) |
+| **Weekly Delivery Digest** | Computes PR cycle time, stale counts, and pending review requests; writes a leadership narrative with links | [Digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-19.md) |
 | **Release Notes Generator** | Filters noise PRs, groups by category, writes customer-facing and internal CS/Sales versions | [Customer](engineering-ops-ai-workflows/release_notes/examples/release_notes_customer_3-99-9_3-100-1.md), [internal](engineering-ops-ai-workflows/release_notes/examples/release_notes_internal_3-99-9_3-100-1.md) |
 | **Feedback Triage** | Classifies open issues, clusters into themes, scores by frequency × severity × recency, and lists critical issues first | [Triage report](engineering-ops-ai-workflows/feedback_triage/examples/triage_report.md) |
 
@@ -22,12 +22,18 @@ CI runs the tests and the no-key demo on every pull request and every push to `m
 
 > | Metric | Value |
 > |--------|-------|
-> | PRs merged | 8 |
-> | Median cycle time | 21.5 h |
-> | Aging open bugs (14+ days) | 101 |
-> | Throughput trend | 0.82× vs. 4-week avg |
+> | PRs merged | 11 |
+> | Median cycle time | 43.4 h |
+> | Median time to first review (11 of 11 merged PRs) | 15.3 h |
+> | Stale open PRs (7+ days no activity) | 321 |
+> | Aging open bugs (14+ days) | 100 |
+> | Throughput trend | 0.75× (11.0 PRs merged per week in this window vs. 14.8 per week over the last 4 weeks) |
 
-Excerpt from the [3 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md). The stale PR, bottleneck and reviewer figures in that digest are too low: the tool then fetched at most 200 open PRs. It now fetches them all.
+Excerpt from the [19 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-19.md), 7 days of public trufflehog activity. It was made without an API key, so no AI was called: the numbers, tables and links are real, and simple rules stand in for the AI-written summary. A separate script recounts every number from the saved data, and all 9 checks match.
+
+### Found and fixed: the 3 December digest
+
+The earlier [3 December digest](engineering-ops-ai-workflows/delivery_digest/examples/digest_2026-12-03.md) is kept as it was. When it was made, the tool fetched at most 200 open PRs, while GitHub showed 354 open. Its stale PR count, bottleneck list and reviewer figures are therefore too low, and nothing in the report said so. The tool now fetches every open PR, notes in the report when saved data looks cut off, and comes with a script that recounts a digest from the raw data. The 19 December run fetched 369 open PRs, the same number GitHub shows.
 
 ## Why workflows, not agents
 
@@ -43,7 +49,7 @@ pip install -e ".[dev]"
 make demo
 ```
 
-Reports are written to `engineering-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The example outputs above contain text written by Claude.
+Reports are written to `engineering-ops-ai-workflows/demo_output/`. The data, metrics and scoring are real; simple rules stand in for the text Claude would write. The release notes and triage examples above contain text written by Claude; the 19 December digest was made in the same no-key mode as the demo.
 
 ## What I learned
 

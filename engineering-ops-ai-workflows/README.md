@@ -16,7 +16,7 @@ Three independent tools that share a common module for GitHub data fetching and 
 
 ## Data source
 
-All example output was generated from the public GitHub activity of [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog). A snapshot of the fetched data is committed to `data/trufflehog_snapshot/` so the tools can run offline.
+All example output was generated from the public GitHub activity of [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog). Snapshots of the fetched data are committed so the tools can run offline: `data/trufflehog_snapshot/` (3 December, used by the demo and the tests) and `data/trufflehog_snapshot_2026-12-19/` (19 December, the data behind the current digest example). The 19 December snapshot leaves out the text of each issue and PR (`body`): trufflehog is a secret scanner, so that text holds sample and leaked credentials, and the digest doesn't use it.
 
 ## Try the demo (no API key)
 
@@ -31,7 +31,11 @@ This runs all three tools on the committed snapshot, with no network access and 
 |------------------|-------------------------|
 | GitHub data, metrics, bottlenecks, PR filtering, clustering, scoring | Anything Claude would write or classify: simple rules fill in, and every report says so |
 
-Dates are measured from when the snapshot was taken, so the numbers don't change as it ages. For real Claude output, see the `examples/` folder in each tool.
+Dates are measured from when the snapshot was taken, so the numbers don't change as it ages. For real Claude output, see the release notes and triage `examples/` folders. The 19 December digest example was made without an API key; to rebuild it exactly from its snapshot:
+
+```bash
+SNAPSHOT_DIR=data/trufflehog_snapshot_2026-12-19 ops digest --offline --dry-run
+```
 
 ## Setup
 
@@ -94,7 +98,7 @@ common/           Shared GitHub client, LLM client, config
 delivery_digest/  Tool 1: weekly metrics + leadership narrative
 release_notes/    Tool 2: customer-facing + internal release notes
 feedback_triage/  Tool 3: issue classification + prioritized themes
-data/             Committed snapshot of real GitHub data
+data/             Committed snapshots of real GitHub data
 tests/            pytest suite (deterministic logic + e2e offline/dry-run)
 .github/          CI workflow + manually triggered digest
 ```
