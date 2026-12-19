@@ -52,3 +52,7 @@ Coming from technical project management, I wanted to explore how AI could reduc
 ## Rolling it out
 
 [How I'd roll this out in an R&D org](engineering-ops-ai-workflows/README.md#how-id-roll-this-out-in-an-rd-org) covers data sources, a one-team pilot, proposed success targets, risks and ownership. It is a plan, not a record of a completed rollout.
+
+## License
+
+[MIT](LICENSE). Free to use, change and share, including at work.
